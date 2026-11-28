@@ -15,8 +15,6 @@ dist:
 	done; done
 	@if test -f build/asm-lsp-windows-amd64.exe; then \
 		cp build/asm-lsp-windows-amd64.exe dist/bin/asm-lsp-windows-amd64.exe; \
-	else \
-		echo "Windows asm-lsp binary not staged (release builds provide it from CI)."; \
 	fi
 	cp $(FILES) dist/
 	node -e "const m = require('./bmext.json'); delete m.build; require('fs').writeFileSync('dist/bmext.json', JSON.stringify(m, null, 2) + '\n')"

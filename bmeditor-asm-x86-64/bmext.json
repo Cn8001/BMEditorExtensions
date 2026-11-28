@@ -14,7 +14,7 @@
       "icon": "icon.svg",
       "color": "#7768d8",
       "server": {
-        "command": ["./bin/asm-lsp"],
+        "command": ["./bin/asm-host", "lsp"],
         "install": "This package is missing the bundled asm-lsp binary for your OS and architecture."
       }
     }

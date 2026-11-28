@@ -7,13 +7,15 @@ It does not create projects, build files, or invoke an assembler.
 
 - CodeMirror's GAS mode for `.s`/`.S`, and NASM x86-64 highlighting for
   `.asm`/`.nasm`.
-- Bundled asm-lsp completion, hover, references and navigation.
+- On first use, an approval popup offers to download asm-lsp for
+  completion, hover, references and navigation.
 - `.asm`, `.nasm`, `.s` and `.S` file support.
 
 ## Setting up
 
-The extension bundles asm-lsp for Linux x86-64, macOS x86-64/arm64, and
-Windows x86-64; no separate language-server install is needed.
+On Linux and macOS, BMEditor asks before downloading asm-lsp 0.10.1. Windows
+x86-64 uses the asm-lsp binary bundled with the extension. No separate
+language-server install is needed.
 
 For NASM x86-64 projects, configure the language server in `.asm-lsp.toml`:
 

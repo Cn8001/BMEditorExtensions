@@ -7,6 +7,6 @@ version becomes the notes of its release.
 
 - Initial release: CodeMirror GAS mode for `.s`/`.S` and NASM x86-64
   highlighting for `.asm`/`.nasm`.
-- Bundled asm-lsp for Linux x86-64, macOS x86-64/arm64 and Windows x86-64,
-  with completion, hover, references and navigation.
+- First-use approval popup before downloading asm-lsp on Linux and macOS.
+- Windows x86-64 bundles asm-lsp.
 - Language support only; no project template or build action.
