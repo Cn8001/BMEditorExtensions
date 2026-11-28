@@ -1,0 +1,9 @@
+{
+  "compiler": "gcc",
+  "includeDirs": [],
+  "linkDirs": [],
+  "libraries": [],
+  "compilerArgs": [],
+  "linkerArgs": [],
+  "output": "build/{{name}}"
+}

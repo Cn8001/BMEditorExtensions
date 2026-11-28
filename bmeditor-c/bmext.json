@@ -1,0 +1,81 @@
+{
+  "name": "c",
+  "displayName": "bmeditor-c",
+  "version": "0.1.0",
+  "description": "C language support for BMEditor including syntax highlighting, code completion, and build system integration.",
+  "icon": "icon.svg",
+  "engines": { "bmeditor": ">=0.1.8" },
+  "frontend": { "script": "frontend/index.js" },
+  "backend": { "command": "bin/c-host" },
+  "build": { "command": ["make", "dist"], "output": "dist" },
+  "languages": [
+    {
+      "id": "c",
+      "label": "C",
+      "extensions": [".c"],
+      "icon": "icon.svg",
+      "color": "#c3cf9b",
+      "lineComment": "//",
+      "blockComment": ["/*", "*/"],
+      "grammar": "c",
+      "server": {
+        "command": ["./bin/c-ls"],
+        "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
+      }
+    },
+    {
+      "id": "c-header",
+      "label": "C Header",
+      "extensions": [".h", ".inc"],
+      "codicon": "file-code",
+      "color": "#f38ba8",
+      "lineComment": "//",
+      "blockComment": ["/*", "*/"],
+      "grammar": "c",
+      "server": {
+        "command": ["./bin/c-ls"],
+        "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
+      }
+    }
+  ],
+  "projectKinds": [
+    {
+      "kind": "c",
+      "label": "C",
+      "title": "C project",
+      "text": "A lightweight C project with a configurable C compiler, include paths, and clangd.",
+      "icon": "icon.svg",
+      "folder": "CProject",
+      "detect": ["*.c", "*.h", "CMakeLists.txt", "Makefile", ".bmeditor-c.json"],
+      "template": "templates/c",
+      "open": ["main.c"]
+    }
+  ],
+  "debuggers": [
+    {
+      "id": "gdb",
+      "label": "GDB",
+      "languages": ["c", "c-header"],
+      "command": ["gdb", "-i", "dap"],
+      "transport": "stdio",
+      "install": "Install GDB 14 or newer and make it available on PATH.",
+      "prepare": ["gcc", "-g", "-O0", "-o", "${fileDirname}/${fileBasenameNoExtension}", "${file}"],
+      "cleanup": ["${fileDirname}/${fileBasenameNoExtension}"],
+      "launch": {
+        "program": "${fileDirname}/${fileBasenameNoExtension}",
+        "cwd": "${fileDirname}",
+        "stopAtBeginningOfMainSubprogram": false
+      }
+    }
+  ],
+  "settings": [
+    { "key": "compiler", "label": "C compiler executable", "description": "Executable name or path, e.g. gcc, clang, or /opt/toolchain/bin/cc. Put extra switches in Compiler arguments.", "type": "string", "scope": "project", "default": "gcc" },
+    { "key": "freestanding", "label": "Freestanding project", "description": "Hide hosted C standard headers and use only real configured/compiler include folders.", "type": "boolean", "scope": "project", "default": "false", "style": "switch" },
+    { "key": "includeDirs", "label": "Header folders", "description": "Separate include directories with commas or semicolons. Supports project-relative or absolute paths, including kernel and OS SDK headers.", "type": "string", "scope": "project" },
+    { "key": "linkDirs", "label": "Library folders", "description": "Separate library folders with commas or semicolons.", "type": "string", "scope": "project" },
+    { "key": "libraries", "label": "Libraries", "description": "Separate library names with commas or semicolons, without the -l prefix.", "type": "string", "scope": "project" },
+    { "key": "compilerArgs", "label": "Compiler arguments", "description": "Separate arguments with commas or semicolons, e.g. -ffreestanding;-m32.", "type": "string", "scope": "project" },
+    { "key": "linkerArgs", "label": "Linker arguments", "description": "Separate arguments with commas or semicolons, e.g. -nostdlib;-Tkernel.ld.", "type": "string", "scope": "project" },
+    { "key": "output", "label": "Build output", "description": "Output executable path relative to the project folder.", "type": "string", "scope": "project", "default": "build/app" }
+  ]
+}
