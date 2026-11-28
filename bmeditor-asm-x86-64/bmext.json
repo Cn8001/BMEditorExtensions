@@ -1,0 +1,24 @@
+{
+  "name": "bmeditor-asm-x86-64",
+  "displayName": "bmeditor-asm-x86-64",
+  "version": "0.1.0",
+  "description": "NASM x86-64 syntax highlighting and asm-lsp support, with GAS support for .s files.",
+  "icon": "icon.svg",
+  "engines": { "bmeditor": ">=0.1.0" },
+  "backend": { "command": "bin/asm-host" },
+  "languages": [
+    {
+      "id": "asm",
+      "label": "Assembly",
+      "extensions": [".asm", ".nasm", ".s", ".S"],
+      "icon": "icon.svg",
+      "color": "#7768d8",
+      "server": {
+        "command": ["./bin/asm-lsp"],
+        "install": "This package is missing the bundled asm-lsp binary for your OS and architecture."
+      }
+    }
+  ],
+  "frontend": { "script": "frontend/index.js" },
+  "build": { "command": ["make", "dist"], "output": "dist" }
+}

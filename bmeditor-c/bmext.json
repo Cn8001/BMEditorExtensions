@@ -1,6 +1,6 @@
 {
   "name": "c",
-  "displayName": "bmeditor-c",
+  "displayName": "C Language Support",
   "version": "0.1.0",
   "description": "C language support for BMEditor including syntax highlighting, code completion, and build system integration.",
   "icon": "icon.svg",

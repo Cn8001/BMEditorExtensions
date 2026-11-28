@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- `.h` files are identified and colored as C; `.inc` files remain separate
+  pink C headers.
+
 ## 0.1.0
 
 - C and header highlighting, clangd language-server support, and header-path
