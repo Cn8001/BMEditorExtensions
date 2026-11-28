@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"bmeditor-asm-x86-64/bmext/host"
+	"github.com/cn8001/bmeditor-asm-x86-64/bmext/host"
 )
 
 const release = "https://github.com/bergercookie/asm-lsp/releases/download/v0.10.1"

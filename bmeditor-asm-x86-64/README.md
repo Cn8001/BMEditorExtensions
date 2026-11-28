@@ -13,9 +13,11 @@ It does not create projects, build files, or invoke an assembler.
 
 ## Setting up
 
-On Linux and macOS, BMEditor asks before downloading asm-lsp 0.10.1. Windows
-x86-64 uses the asm-lsp binary bundled with the extension. No separate
-language-server install is needed.
+On Linux and macOS, BMEditor asks before downloading asm-lsp 0.10.1. To
+prepare the Windows x86-64 binary, run `make windows-asm-lsp` on Windows with
+Rust/Cargo installed, then commit `vendor/asm-lsp-windows-amd64.exe`; GitHub
+Actions packages that prebuilt binary without compiling it. Windows users get
+the bundled server and need no separate language-server install.
 
 For NASM x86-64 projects, configure the language server in `.asm-lsp.toml`:
 
@@ -40,3 +42,6 @@ bmx dev
 bmx check
 bmx pack
 ```
+
+`make windows-asm-lsp` is a one-time local Windows build step when refreshing
+the bundled Windows server.
