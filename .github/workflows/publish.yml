@@ -44,9 +44,36 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
 
-  publish:
+  windows-asm-lsp:
     needs: changes
-    if: needs.changes.outputs.dirs != '[]'
+    if: contains(needs.changes.outputs.dirs, 'bmeditor-asm-x86-64')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Windows asm-lsp
+        shell: pwsh
+        run: |
+          cargo install asm-lsp --version 0.10.1 --root "$env:RUNNER_TEMP/asm-lsp"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/asm-lsp-artifact" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/asm-lsp/bin/asm-lsp.exe" "$env:RUNNER_TEMP/asm-lsp-artifact/asm-lsp-windows-amd64.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asm-lsp-windows-amd64
+          path: ${{ runner.temp }}/asm-lsp-artifact/asm-lsp-windows-amd64.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [changes, windows-asm-lsp]
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.dirs != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -63,6 +90,12 @@ jobs:
         with:
           go-version-file: bmeditor-web/go.mod
           cache: false
+
+      - uses: actions/download-artifact@v4
+        if: matrix.dir == 'bmeditor-asm-x86-64' && needs.windows-asm-lsp.result == 'success'
+        with:
+          name: asm-lsp-windows-amd64
+          path: ${{ matrix.dir }}/vendor
 
       - name: Check bundled Windows language server
         if: matrix.dir == 'bmeditor-asm-x86-64'
