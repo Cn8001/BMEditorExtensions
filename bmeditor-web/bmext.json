@@ -186,6 +186,16 @@
       "icon": "icons/svg.svg"
     }
   ],
+  "settings": [
+    {
+      "key": "imagePanel",
+      "label": "Image panel",
+      "description": "The Image panel at the bottom: images clicked in the Explorer, Image: Open Image… and the live preview of SVG tabs. Off: no panel, and an SVG opens as code only.",
+      "type": "boolean",
+      "style": "switch",
+      "default": "true"
+    }
+  ],
   "frontend": {
     "script": "frontend/index.js",
     "style": "frontend/style.css"

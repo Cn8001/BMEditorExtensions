@@ -19,6 +19,18 @@ export const viewer = reactive({ src: '', name: '', bytes: -1, tabId: '', failed
 // when it is first drawn after the asking.
 export const pick = reactive({ asked: 0, answered: 0 })
 
+// The Image panel's setting: off, there is no panel, nothing opens in it
+// and the image commands are gone. On until Settings says otherwise.
+export const panel = reactive({ on: true })
+
+// closeImage puts away the image shown, and stops following it on disk.
+export function closeImage() {
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = ''
+  followed.url = ''
+  Object.assign(viewer, { src: '', name: '', bytes: -1, tabId: '', failed: false, svg: false, width: 0, height: 0, viewBox: '' })
+}
+
 // What the editor's /workspace/ route serves from the open folder.
 export const images = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i
 
@@ -31,7 +43,7 @@ function setSrc(src: string, name: string, bytes = -1, tabId = '', show = true, 
   objectUrl = src.startsWith('blob:') ? src : ''
   const size = svgText === undefined ? { width: 0, height: 0, viewBox: '' } : svgSize(svgText)
   Object.assign(viewer, { src, name, bytes, tabId, failed: false, svg: isSvg(name) || svgText !== undefined, ...size })
-  if (show) api.ui.showPanel(panelId)
+  if (show && panel.on) api.ui.showPanel(panelId)
 }
 
 const length = (v: string | null): number => {

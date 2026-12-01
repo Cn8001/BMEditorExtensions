@@ -45,6 +45,9 @@ tab becomes active, following your typing. When fitted it fills the panel,
 and its size comes from its `width`, `height` or `viewBox`. **Image: Preview
 SVG** shows it again after you open another image.
 
+Don't want the panel? Turn off **Image panel** in Settings (Ctrl+,): the
+panel and its commands go away, and an SVG opens as code only.
+
 ## Install
 
 In BMEditor, open Extensions (Ctrl+Shift+X), enter
