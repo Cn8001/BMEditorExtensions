@@ -4,6 +4,11 @@ Each version of the Web extension, newest first. The section of a version
 becomes the notes of its release, and a version is published only when it
 has a section here.
 
+## 0.3.2
+
+- An **Image panel** setting, on by default. Off, there is no Image panel
+  and no Image commands, and an SVG opens as code only.
+
 ## 0.3.1
 
 - SVG in the Image panel: an SVG tab shows there, live, as it becomes the

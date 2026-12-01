@@ -4,6 +4,11 @@ Each version of the ASCDII Engine extension, newest first. The section of a
 version becomes the notes of its release, and a version is published only
 when it has a section here.
 
+## 0.1.2
+
+- A **Console panel** setting, on by default. Off, there is no Console
+  panel and Play shows Output instead.
+
 ## 0.1.1
 
 - From BMEditor 0.1.6, Play, Build and Stop take the top bar's Run and
