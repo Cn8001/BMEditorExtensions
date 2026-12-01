@@ -1,6 +1,6 @@
 import { watch } from 'vue'
 import type { ExtensionAPI, Problem, Tab } from '../bmext/bmeditor'
-import { addRunProblem, api, build, hiddenInFiles, isGame, loadIndex, log, play, refresh, setApi, setFilesAssets, setTarget, stop, store, target } from './api'
+import { addRunProblem, api, build, consoleOn, consolePanel, hiddenInFiles, isGame, loadIndex, log, play, refresh, setApi, setFilesAssets, setTarget, stop, store, target } from './api'
 import Console from './Console.vue'
 import { lens, refreshLens } from './lens'
 import GameExplorer from './GameExplorer.vue'
@@ -32,6 +32,8 @@ function check(tab: Tab) {
     }, 300),
   )
 }
+
+const consoleView = { id: consolePanel, label: 'Console', component: Console, busy: () => !!store.running }
 
 export default function activate(a: ExtensionAPI) {
   setApi(a)
@@ -74,7 +76,9 @@ export default function activate(a: ExtensionAPI) {
       },
       { id: 'ascdiiproj', support: () => jsonSupport },
     ],
-    panels: [{ id: 'ascdii-console', label: 'Console', component: Console, busy: () => !!store.running }],
+    // The Console is there from the start, so the editor gives it a place
+    // among the bottom panel's tabs; its setting takes it away again.
+    panels: [consoleView],
     sidebar: [{ id: 'ascdii-game', label: 'Game', icon: 'game', component: GameExplorer, replaces: 'explorer', when: isGame }],
     toolbar: PlayBar,
     // Editors from 0.1.6 put Play in the Run and Debug group, in place of Go's.
@@ -133,6 +137,13 @@ export default function activate(a: ExtensionAPI) {
       for (const t of api.ide.tabs) if (t.language === 'lua') api.session.dispatchTo(t.id, { effects: refreshLens.of(null) })
     },
   )
+
+  // The Console panel setting, read again as Settings closes.
+  watch(consoleOn, (on) => {
+    api.register({ panels: on ? [consoleView] : [] })
+    const bottom = api.ide.panel as { tab?: string } | undefined
+    if (!on && bottom?.tab === consolePanel) bottom.tab = 'output'
+  })
 
   void refresh()
   // The engine's path may have changed when Settings closes.

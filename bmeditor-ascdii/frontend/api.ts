@@ -105,8 +105,16 @@ export function clearConsole() {
   store.console = []
 }
 
+export const consolePanel = 'ascdii-console'
+
 export function isGame(): boolean {
   return !!store.status?.project
+}
+
+// consoleOn is the Console panel setting: off, there is no Console and
+// Play shows Output instead.
+export function consoleOn(): boolean {
+  return store.settings.console !== 'false'
 }
 
 export function target(): Target {
@@ -227,7 +235,8 @@ function clearOnPlay(): boolean {
 export async function play(t: Target = target()) {
   clearRunProblems()
   if (clearOnPlay()) clearConsole()
-  api.ui.showPanel('ascdii-console')
+  if (consoleOn()) api.ui.showPanel(consolePanel)
+  else api.ui.showOutput()
   try {
     await api.call('play', { target: t })
   } catch (err) {

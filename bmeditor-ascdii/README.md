@@ -18,8 +18,10 @@ folder with an `.ascdiiproj`.
 - **Play, as Unity has it.** The top bar's Play runs the game in its window,
   or opens the project in the ASCDII editor, as the menu beside it picks;
   Stop ends it, Build runs `ascdii build`. The game's output goes to
-  Output, and a script that fails puts its error in Problems. The engine
-  reloads a script you save while the game runs.
+  Output and to the Console panel, and a script that fails puts its error
+  in Problems. The engine reloads a script you save while the game runs.
+  Turn off **Console panel** in Settings to do without the Console; Play
+  then shows Output.
 
 It runs the engine's `ascdii` program: get the engine from
 [github.com/Cn8001/ASCDII-Engine](https://github.com/Cn8001/ASCDII-Engine),

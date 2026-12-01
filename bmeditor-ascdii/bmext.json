@@ -58,6 +58,14 @@
       ]
     },
     {
+      "key": "console",
+      "label": "Console panel",
+      "description": "The Console panel at the bottom, with what the game logs by level and the script lines it names. Off: Play shows the log in Output.",
+      "type": "boolean",
+      "style": "switch",
+      "default": "true"
+    },
+    {
       "key": "filesShowAssets",
       "label": "Show assets in Files",
       "description": "Images, models, sounds and .meta files in the Explorer's Files view too. They are always in the Game view.",
