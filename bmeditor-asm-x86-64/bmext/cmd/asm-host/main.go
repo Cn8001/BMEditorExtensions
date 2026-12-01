@@ -78,13 +78,6 @@ func main() {
 		}); err != nil {
 			return nil, &host.Error{Code: "DOWNLOAD_FAILED", Message: err.Error()}
 		}
-		if root := s.Context().Folder; root != "" {
-			config := filepath.Join(root, ".asm-lsp.toml")
-			if _, err := os.Stat(config); os.IsNotExist(err) {
-				content := "[default_config]\nassembler = \"nasm\"\ninstruction_set = \"x86-64\"\n"
-				_ = os.WriteFile(config, []byte(content), 0644)
-			}
-		}
 		return map[string]any{"installed": true, "path": target}, nil
 	})
 	host.Run(s)

@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode/utf16"
 )
@@ -49,7 +52,7 @@ func proxyServer(ctx context.Context, serverPath string) error {
 		_, err := io.Copy(os.Stdout, serverOut)
 		outputDone <- err
 	}()
-	proxyErr := proxyLSP(os.Stdin, serverIn)
+	proxyErr := proxyLSP(os.Stdin, serverIn, ensureConfig)
 	_ = serverIn.Close()
 	outputErr := <-outputDone
 	waitErr := cmd.Wait()
@@ -65,9 +68,12 @@ func proxyServer(ctx context.Context, serverPath string) error {
 	return nil
 }
 
-func proxyLSP(input io.Reader, output io.Writer) error {
+// proxyLSP relays the editor's messages to asm-lsp. opened is called with
+// the workspace root and the path of each assembly file the editor opens.
+func proxyLSP(input io.Reader, output io.Writer, opened func(root, file string)) error {
 	reader := bufio.NewReader(input)
 	documents := make(map[string]string)
+	root := ""
 	for {
 		body, err := readLSPMessage(reader)
 		if errors.Is(err, io.EOF) {
@@ -75,6 +81,12 @@ func proxyLSP(input io.Reader, output io.Writer) error {
 		}
 		if err != nil {
 			return err
+		}
+		if r := initializeRoot(body); r != "" {
+			root = r
+		}
+		if file := openedFile(body); file != "" && opened != nil {
+			opened(root, file)
 		}
 		body, err = normalizeLSPChange(body, documents)
 		if err != nil {
@@ -228,4 +240,87 @@ func offsetAt(text string, pos lspPosition) int {
 		units += len(utf16.Encode([]rune{r}))
 	}
 	return lineEnd
+}
+
+const configName = ".asm-lsp.toml"
+
+const defaultConfig = "[default_config]\nassembler = \"nasm\"\ninstruction_set = \"x86-64\"\n"
+
+// ensureConfig writes the project's .asm-lsp.toml, NASM x86-64, the first
+// time an assembly file of the project is opened, unless it has one: a
+// project without assembly never gets the file.
+func ensureConfig(root, file string) {
+	if root == "" || !within(root, file) {
+		return
+	}
+	config := filepath.Join(root, configName)
+	if _, err := os.Stat(config); !os.IsNotExist(err) {
+		return
+	}
+	if err := os.WriteFile(config, []byte(defaultConfig), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "write", config+":", err)
+	}
+}
+
+func within(root, file string) bool {
+	rel, err := filepath.Rel(root, file)
+	return err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)
+}
+
+var assemblyExt = map[string]bool{".asm": true, ".nasm": true, ".s": true, ".S": true}
+
+// openedFile is the path of the assembly file a didOpen opens, or "".
+func openedFile(body []byte) string {
+	var m struct {
+		Method string `json:"method"`
+		Params struct {
+			TextDocument struct {
+				URI string `json:"uri"`
+			} `json:"textDocument"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(body, &m) != nil || m.Method != "textDocument/didOpen" {
+		return ""
+	}
+	path := uriPath(m.Params.TextDocument.URI)
+	if !assemblyExt[filepath.Ext(path)] {
+		return ""
+	}
+	return path
+}
+
+// initializeRoot is the workspace root an initialize request names, or "".
+func initializeRoot(body []byte) string {
+	var m struct {
+		Method string `json:"method"`
+		Params struct {
+			RootURI          string `json:"rootUri"`
+			RootPath         string `json:"rootPath"`
+			WorkspaceFolders []struct {
+				URI string `json:"uri"`
+			} `json:"workspaceFolders"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(body, &m) != nil || m.Method != "initialize" {
+		return ""
+	}
+	switch {
+	case m.Params.RootURI != "":
+		return uriPath(m.Params.RootURI)
+	case len(m.Params.WorkspaceFolders) > 0:
+		return uriPath(m.Params.WorkspaceFolders[0].URI)
+	}
+	return m.Params.RootPath
+}
+
+func uriPath(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil || u.Scheme != "file" {
+		return ""
+	}
+	path := u.Path
+	if runtime.GOOS == "windows" && len(path) > 2 && path[0] == '/' && path[2] == ':' {
+		path = path[1:]
+	}
+	return filepath.FromSlash(path)
 }

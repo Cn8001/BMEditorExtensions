@@ -1,7 +1,7 @@
 {
   "name": "bmeditor-asm-x86-64",
   "displayName": "bmeditor-asm-x86-64",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "NASM x86-64 syntax highlighting and asm-lsp support, with GAS support for .s files.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.0" },
