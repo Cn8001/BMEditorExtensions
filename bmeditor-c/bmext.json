@@ -40,22 +40,6 @@
   ],
   "projectKinds": [
     {
-      "kind": "c",
-      "label": "C",
-      "title": "C project",
-      "text": "A C program with a Makefile, built with gcc or clang.",
-      "icon": "icon.svg",
-      "folder": "CProject",
-      "detect": ["*.c", ".bmeditor-c.json"],
-      "detectIf": [
-        { "glob": "Makefile", "contains": "CFLAGS" },
-        { "glob": "makefile", "contains": "CFLAGS" },
-        { "glob": "GNUmakefile", "contains": "CFLAGS" }
-      ],
-      "template": "templates/c",
-      "open": ["main.c"]
-    },
-    {
       "kind": "cpp",
       "label": "C++",
       "title": "C++ project",
@@ -71,6 +55,22 @@
       ],
       "template": "templates/cpp-cmake",
       "open": ["src/main.cpp"]
+    },
+    {
+      "kind": "c",
+      "label": "C",
+      "title": "C project",
+      "text": "A C program with a Makefile, built with gcc or clang.",
+      "icon": "icon.svg",
+      "folder": "CProject",
+      "detect": ["*.c", ".bmeditor-c.json"],
+      "detectIf": [
+        { "glob": "Makefile", "contains": "CFLAGS" },
+        { "glob": "makefile", "contains": "CFLAGS" },
+        { "glob": "GNUmakefile", "contains": "CFLAGS" }
+      ],
+      "template": "templates/c",
+      "open": ["main.c"]
     }
   ],
   "debuggers": [

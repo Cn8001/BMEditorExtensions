@@ -177,3 +177,38 @@ func TestConflicts_ProjectKindsTellTheirFoldersApart(t *testing.T) {
 // templateExceptions are kinds whose template is not enough to tell them:
 // a Unity package is a folder of C# like any other until Unity opens it.
 var templateExceptions = []string{"upm"}
+
+// C and C++ folders are told apart: a sign of C++ makes the folder C++,
+// and one of C alone keeps it C.
+func TestConflicts_CAndCppFoldersAreToldApart(t *testing.T) {
+	list := repository(t)
+	cases := []struct {
+		files map[string]string
+		want  string
+	}{
+		{map[string]string{"main.c": ""}, "c"},
+		{map[string]string{"main.c": "", "util.cpp": ""}, "cpp"},
+		{map[string]string{"Makefile": "CFLAGS = -O2\n", "src/main.c": ""}, "c"},
+		{map[string]string{"Makefile": "CFLAGS = -O2\nCXXFLAGS = -O2\n", "src/main.cpp": ""}, "cpp"},
+		{map[string]string{"Makefile": "CXXFLAGS = -std=c++20\n"}, "cpp"},
+		{map[string]string{"main.cc": "", "list.h": ""}, "cpp"},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		var names []string
+		for name, text := range c.files {
+			names = append(names, name)
+			path := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sort.Strings(names)
+		if got := guess(list, dir); got != c.want {
+			t.Errorf("%v opens as %s, want %s", names, got, c.want)
+		}
+	}
+}
