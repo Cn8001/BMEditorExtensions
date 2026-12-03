@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bmeditor-c/internal/cproject"
+	"bmeditor-c/internal/loose"
 )
 
 func main() {
@@ -37,7 +37,7 @@ func run() error {
 		_ = refuse(first, "Open a C project folder before starting clangd.")
 		return errors.New("no workspace folder")
 	}
-	cfg, err := cproject.Load(root)
+	cfg, err := loose.Load(root)
 	if err != nil {
 		_ = refuse(first, err.Error())
 		return err
@@ -87,8 +87,8 @@ func run() error {
 	return cmd.Wait()
 }
 
-func writeCompilationDatabase(root, dir string, cfg cproject.Config) error {
-	sources, err := cproject.Sources(root)
+func writeCompilationDatabase(root, dir string, cfg loose.Config) error {
+	sources, err := loose.Sources(root)
 	if err != nil {
 		return fmt.Errorf("scan C sources for clangd: %w", err)
 	}
@@ -107,7 +107,7 @@ func writeCompilationDatabase(root, dir string, cfg cproject.Config) error {
 			}
 			args = append(args, "-I", path)
 		}
-		for _, include := range cproject.CompilerIncludes(cfg.Compiler) {
+		for _, include := range loose.CompilerIncludes(cfg.Compiler) {
 			args = append(args, "-isystem", include)
 		}
 		args = append(args, cfg.CompilerArgs...)

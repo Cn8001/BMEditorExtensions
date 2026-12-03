@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"bmeditor-c/bmext/host"
-	"bmeditor-c/internal/cproject"
+	"bmeditor-c/internal/loose"
 )
 
 func main() {
@@ -21,12 +21,12 @@ func main() {
 			return nil, err
 		}
 		settings := s.Context().Project.Settings
-		ws, err := cproject.OpenWithSettings(root, settings)
+		ws, err := loose.OpenWithSettings(root, settings)
 		if err != nil {
 			return nil, err
 		}
 		if len(settings) != 0 {
-			if err := cproject.Save(root, ws.Config); err != nil {
+			if err := loose.Save(root, ws.Config); err != nil {
 				return nil, &host.Error{Code: "INVALID_CONFIG", Message: err.Error()}
 			}
 		}
@@ -45,19 +45,19 @@ func main() {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, &host.Error{Code: "BAD_PARAMS", Message: err.Error()}
 		}
-		cfg, err := cproject.Load(root)
+		cfg, err := loose.Load(root)
 		if err != nil {
 			return nil, err
 		}
-		cfg = cproject.ApplySettings(cfg, s.Context().Project.Settings)
-		return cproject.Headers(root, cfg, p.File, p.Prefix, p.Angled), nil
+		cfg = loose.ApplySettings(cfg, s.Context().Project.Settings)
+		return loose.Headers(root, cfg, p.File, p.Prefix, p.Angled), nil
 	})
 	s.Handle("build", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		root, cfg, err := projectConfig(s)
 		if err != nil {
 			return nil, err
 		}
-		return cproject.Build(ctx, root, cfg)
+		return loose.Build(ctx, root, cfg)
 	})
 	s.Handle("run", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		root, cfg, err := projectConfig(s)
@@ -70,7 +70,7 @@ func main() {
 			return nil, &host.Error{Code: "ALREADY_RUNNING", Message: "A C program is already running."}
 		}
 		defer runner.finish()
-		result, err := cproject.Run(runCtx, root, cfg)
+		result, err := loose.Run(runCtx, root, cfg)
 		if err != nil {
 			message := err.Error()
 			if result.Build.Output != "" {
@@ -132,14 +132,14 @@ func projectRoot(s *host.Server) (string, error) {
 	return filepath.Abs(root)
 }
 
-func projectConfig(s *host.Server) (string, cproject.Config, error) {
+func projectConfig(s *host.Server) (string, loose.Config, error) {
 	root, err := projectRoot(s)
 	if err != nil {
-		return "", cproject.Config{}, err
+		return "", loose.Config{}, err
 	}
-	cfg, err := cproject.Load(root)
+	cfg, err := loose.Load(root)
 	if err != nil {
-		return "", cproject.Config{}, err
+		return "", loose.Config{}, err
 	}
-	return root, cproject.ApplySettings(cfg, s.Context().Project.Settings), nil
+	return root, loose.ApplySettings(cfg, s.Context().Project.Settings), nil
 }

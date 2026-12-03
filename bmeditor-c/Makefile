@@ -7,17 +7,16 @@
 TARGETS ?= linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
 FILES   := README.md CHANGELOG.md LICENSE icon.svg templates
 
-.PHONY: dist clean
+.PHONY: dist clean test
 
 dist:
 	rm -rf dist
 	$(if $(wildcard package-lock.json),npm ci,npm install) --no-audit --no-fund
 	npm run build
-	@for c in $(wildcard bmext/cmd/*); do for t in $(TARGETS); do \
+	@for c in $(wildcard cmd/*); do for t in $(TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		echo "go build $$c $$os/$$arch"; \
-		name=$${c##*/}; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o dist/bin/$$name-$$os-$$arch$$ext ./$$c || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o dist/bin/$${c#cmd/}-$$os-$$arch$$ext ./$$c || exit 1; \
 	done; done
 	cp -r $(wildcard $(FILES)) dist/
 	@# dist is installed as it is: its manifest has no build step.
@@ -25,3 +24,8 @@ dist:
 
 clean:
 	rm -rf dist node_modules *.zip
+
+# test runs the Go tests and the frontend's (Vitest), as CI does.
+test:
+	go test ./...
+	npm test

@@ -1,4 +1,4 @@
-package cproject
+package loose
 
 import (
 	"context"
