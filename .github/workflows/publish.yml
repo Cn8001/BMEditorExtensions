@@ -102,10 +102,23 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: test -s vendor/asm-lsp-windows-amd64.exe
 
+      # Tools an extension's tests run, such as clangd and CMake for C/C++.
+      - name: Test dependencies
+        if: hashFiles(format('{0}/ci/deps.sh', matrix.dir)) != ''
+        working-directory: ${{ matrix.dir }}
+        run: sh ci/deps.sh
+
       - name: Test
         if: hashFiles(format('{0}/go.mod', matrix.dir)) != ''
         working-directory: ${{ matrix.dir }}
         run: go test ./...
+
+      - name: Test frontend
+        if: hashFiles(format('{0}/package-lock.json', matrix.dir)) != ''
+        working-directory: ${{ matrix.dir }}
+        run: |
+          npm ci
+          npm run --if-present test
 
       - name: Install bmx
         run: |
