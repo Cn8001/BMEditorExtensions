@@ -1,5 +1,71 @@
-import { reactive } from 'vue'
+import { markRaw, reactive } from 'vue'
 import type { ExtensionAPI } from '../bmext/bmeditor'
+
+// The backend's model (internal/model), as the frontend gets it.
+
+export interface Configuration {
+  name: string
+  platform?: string
+}
+
+export interface ProjectInfo {
+  id?: string
+  type?: string // Application, StaticLibrary, DynamicLibrary, Makefile, Utility
+  toolset?: string
+  standard?: string
+  defines?: string[]
+  includeDirs?: string[]
+  output?: string
+  references?: string[]
+  built?: boolean
+}
+
+export interface Item {
+  kind: 'folder' | 'project' | 'filter' | 'file'
+  name: string
+  path?: string
+  children?: Item[]
+  project?: ProjectInfo
+  error?: string
+}
+
+export interface Solution {
+  path?: string
+  name: string
+  items: Item[]
+}
+
+export interface Target {
+  id: string
+  name: string
+  artifact?: string
+  dir?: string
+  args?: string[]
+  runnable: boolean
+}
+
+export interface Workspace {
+  system: 'msbuild' | 'cmake' | 'make' | 'loose' | string
+  root: string
+  name: string
+  solution?: Solution
+  configurations?: Configuration[]
+  active: Configuration
+  targets?: Target[]
+  startup?: string
+  state: 'ready' | 'unconfigured'
+  problems?: string[]
+}
+
+// WorkspaceAnswer is what workspace, setConfiguration, setStartup and
+// regenerate answer.
+export interface WorkspaceAnswer {
+  workspace: Workspace
+  changed: boolean // the database changed: clangd starts again
+  clangd: string // "" when it was not found
+  debugger: string // gdb or lldb, "" when neither was found
+  problem?: string
+}
 
 export let api: ExtensionAPI
 
@@ -7,55 +73,22 @@ export function setApi(value: ExtensionAPI) {
   api = value
 }
 
-export interface Config {
-  compiler: string
-  includeDirs: string[]
-  linkDirs: string[]
-  libraries: string[]
-  compilerArgs: string[]
-  linkerArgs: string[]
-  output: string
-}
-
-export interface Entry {
-  name: string
-  path: string
-  dir: boolean
-  files?: Entry[]
-}
-
-export interface Workspace {
-  name: string
-  root: string
-  config: Config
-  toolchain: {
-    executable: string
-    includeDirs: string[]
-    libraryDirs: string[]
-    error?: string
-  }
-  entries: Entry[]
-}
-
-export interface BuildResult {
-  command: string
-  output: string
-}
-
-export interface RunResult {
-  build: BuildResult
-  command: string
-  output: string
-}
-
 export const store = reactive({
   workspace: null as Workspace | null,
+  clangd: '',
+  debugger: '',
   loading: false,
-  saving: false,
-  building: false,
-  running: false,
   error: '',
+  // A job of the backend's: build, rebuild, clean, configure, run.
+  job: '' as string,
+  stopping: false,
+  debugging: false,
+  ui: { selected: null as Item | null },
 })
+
+export function label(c: Configuration): string {
+  return c.platform ? `${c.name}|${c.platform}` : c.name
+}
 
 export function call<T>(method: string, params?: unknown): Promise<T> {
   return api.call<T>(method, params)
@@ -67,33 +100,104 @@ export function fail(title: string, err: unknown) {
   api.ui.toastFailure(title, failure)
 }
 
-export async function loadWorkspace() {
+// The language servers, one clangd for both, that a new database restarts.
+const languages = ['cpp', 'c']
+
+// restartClangd starts clangd again, on a database that changed: the
+// backend's wrapper replays the open files.
+export async function restartClangd() {
+  if (!api.lsp) return
+  for (const language of languages) {
+    try {
+      await api.lsp.request(language, 'bmeditor/restart')
+      return
+    } catch {
+      // that language's server is not running; the other is the same one
+    }
+  }
+}
+
+// take keeps a backend answer: the workspace is large and only replaced,
+// so Vue does not watch inside it.
+export function take(a: WorkspaceAnswer, restart = true) {
+  store.workspace = a.workspace ? markRaw(a.workspace) : null
+  store.clangd = a.clangd
+  store.debugger = a.debugger
+  store.error = ''
+  if (a.problem) api.ui.output(a.problem, 'stderr')
+  if (restart && a.changed) void restartClangd()
+}
+
+let loads = 0
+
+// loadWorkspace reads the folder; restart says a database that changed
+// restarts clangd (a new folder starts its own). It answers whether it
+// restarted it.
+export async function loadWorkspace(restart = false): Promise<boolean> {
+  const mine = ++loads
   if (!api.ide.folder) {
     store.workspace = null
-    return
+    return false
   }
   store.loading = true
   try {
-    store.workspace = await call<Workspace>('workspace')
-    store.error = ''
+    const a = await call<WorkspaceAnswer>('workspace')
+    if (mine !== loads) return false
+    take(a, restart)
+    return restart && a.changed
   } catch (err) {
+    if (mine !== loads) return false
     store.workspace = null
-    store.error = api.ui.failureOf(err).message
-    fail('C project', err)
+    const failure = api.ui.failureOf(err)
+    store.error = failure.message
+    // A folder of no C or C++ is no failure: the extension stays out of it.
+    if (failure.code !== 'NO_PROJECT') fail('C/C++', err)
+    return false
   } finally {
-    store.loading = false
+    if (mine === loads) store.loading = false
   }
 }
 
-export function absolutePath(path: string): string {
-  const root = store.workspace?.root ?? api.ide.folder
-  return root.endsWith('/') || root.endsWith('\\') ? root + path : `${root}/${path}`
+export async function setConfiguration(c: Configuration) {
+  try {
+    take(await call<WorkspaceAnswer>('setConfiguration', { configuration: c.name, platform: c.platform ?? '' }))
+  } catch (err) {
+    fail('Switch configuration', err)
+  }
 }
 
-export function lines(value: string[]): string {
-  return value.join('\n')
+export async function setStartup(target: string) {
+  try {
+    take(await call<WorkspaceAnswer>('setStartup', { target }), false)
+  } catch (err) {
+    fail('Set startup project', err)
+  }
 }
 
-export function list(value: string): string[] {
-  return value.split(/\r?\n/).map((part) => part.trim()).filter(Boolean)
+export async function regenerate() {
+  try {
+    const a = await call<WorkspaceAnswer>('regenerate')
+    take(a, false)
+    await restartClangd()
+    api.ui.toast('info', 'IntelliSense regenerated', a.changed ? 'clangd restarted on the new database.' : 'clangd restarted.')
+  } catch (err) {
+    fail('Regenerate IntelliSense', err)
+  }
+}
+
+export function startupTarget(): Target | undefined {
+  const ws = store.workspace
+  return ws?.targets?.find((t) => t.id === ws.startup)
+}
+
+export function sep(): string {
+  return store.workspace?.root.includes('\\') ? '\\' : '/'
+}
+
+export function basename(path: string): string {
+  return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+}
+
+export async function openPath(path: string) {
+  await api.session.openFile(path)
 }

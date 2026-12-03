@@ -1,7 +1,9 @@
 import { type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { EditorState, type Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { api, type Entry } from './api'
+import type { Tab } from '../bmext/bmeditor'
+import { api, store } from './api'
+import { inactiveRegions } from './inactive'
 
 interface HeaderSuggestion {
   label: string
@@ -9,7 +11,11 @@ interface HeaderSuggestion {
   type: string
 }
 
-async function headerCompletion(ctx: CompletionContext): Promise<CompletionResult | null> {
+// headerCompletion offers #include names from the backend, only while
+// clangd is missing: clangd completes them itself, and two lists for one
+// word would show twice.
+export async function headerCompletion(ctx: CompletionContext): Promise<CompletionResult | null> {
+  if (store.clangd) return null
   const line = ctx.state.doc.lineAt(ctx.pos)
   const before = line.text.slice(0, ctx.pos - line.from)
   const match = /#\s*include\s*([<"])([^>"\n]*)$/.exec(before)
@@ -17,15 +23,10 @@ async function headerCompletion(ctx: CompletionContext): Promise<CompletionResul
   const prefix = match[2]
   const from = ctx.pos - prefix.length
   const close = match[1] === '<' ? '>' : '"'
-  const rest = ctx.state.doc.sliceString(ctx.pos)
-  const hasClose = rest.startsWith(close)
+  const hasClose = ctx.state.doc.sliceString(ctx.pos, ctx.pos + 1) === close
   const tab = api.ui.activeTab()
   try {
-    const options = await api.call<HeaderSuggestion[]>('headers', {
-      file: tab?.path ?? '',
-      prefix,
-      angled: match[1] === '<',
-    })
+    const options = await api.call<HeaderSuggestion[]>('headers', { file: tab?.path ?? '', prefix, angled: match[1] === '<' })
     return {
       from,
       options: options.map((item) => ({
@@ -41,17 +42,19 @@ async function headerCompletion(ctx: CompletionContext): Promise<CompletionResul
       })),
       validFor: /^[\w./-]*$/,
     }
-  } catch (err) {
-    const failure = api.ui.failureOf(err)
-    api.ui.output(`Header completion: ${failure.message}`, 'stderr')
+  } catch {
     return null
   }
 }
 
-const includeExtension: Extension = EditorState.languageData.of(() => [{ autocomplete: headerCompletion }])
+const includes: Extension = EditorState.languageData.of(() => [{ autocomplete: headerCompletion }])
 
-export const cLanguage = { id: 'c', support: () => includeExtension }
+export const languageIds = ['c', 'cpp'] as const
 
-export function hasCFiles(entries: Entry[]): boolean {
-  return entries.some((entry) => entry.dir ? hasCFiles(entry.files ?? []) : /\.(c|h|inc)$/i.test(entry.name))
+export function isCFamily(tab: Tab | undefined): boolean {
+  return !!tab && (languageIds as readonly string[]).includes(tab.language)
 }
+
+const support = (): Extension => [includes, inactiveRegions]
+
+export const languages = languageIds.map((id) => ({ id, support }))
