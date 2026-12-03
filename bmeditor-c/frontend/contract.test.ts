@@ -56,6 +56,51 @@ describe('register', () => {
 })
 
 describe('the Solution Explorer', () => {
+  it('opens by itself when a C or C++ project loads', async () => {
+    for (const kind of ['c', 'cpp']) {
+      // Arrange
+      start(kind)
+      f.api.ide.sidebarView = 'git'
+
+      // Act
+      await flushPromises()
+
+      // Assert
+      expect(f.api.ide.sidebarOpen).toBe(true)
+      expect(f.api.ide.sidebarView).toBe('explorer')
+      expect(f.api.ide.explorerAlt).toBe('c-solution')
+      store.workspace = null
+    }
+  })
+
+  it('leaves another language’s project to its own Explorer, C#’s too', async () => {
+    for (const kind of ['csharp', 'unity', 'go']) {
+      // Arrange
+      start(kind)
+
+      // Act
+      await flushPromises()
+
+      // Assert
+      expect(f.api.ide.explorerAlt).toBe('')
+      expect(f.api.ide.sidebarOpen).toBe(false)
+    }
+  })
+
+  it('opens once a folder: going back to the files stays', async () => {
+    // Arrange
+    start('cpp')
+    await flushPromises()
+    f.api.ide.explorerAlt = ''
+
+    // Act: the workspace loads again (settings closed, a regenerate).
+    store.workspace = { ...solution() }
+    await flushPromises()
+
+    // Assert
+    expect(f.api.ide.explorerAlt).toBe('')
+  })
+
   it('loads the workspace again once clangd is installed', async () => {
     // Arrange
     start('cpp', [], '')

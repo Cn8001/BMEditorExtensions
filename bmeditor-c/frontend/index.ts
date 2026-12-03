@@ -166,6 +166,19 @@ export default function activate(editor: ExtensionAPI) {
   editor.register(contributions())
   void readSettings()
   watch(() => editor.ide.folder, () => void loadWorkspace(), { immediate: true })
+  // A C or C++ project opens in the Solution Explorer, as in Visual Studio
+  // and Rider; once a folder, so the files stay where the user goes back to
+  // them. Another language's project (C#'s) keeps its own Explorer.
+  let shown = ''
+  watch(
+    () => (ours() && store.workspace ? store.workspace.root : ''),
+    (root) => {
+      if (!root || root === shown) return
+      shown = root
+      showSolution()
+    },
+    { immediate: true },
+  )
   // Settings closed: the project's may have changed, and clangd's too.
   watch(
     () => editor.ide.settingsOpen,
