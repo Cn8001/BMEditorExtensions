@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest'
+import { kids, pathTo, rows, solutionTree, type Node } from './tree'
+import { solution } from './test/fake'
+
+const labels = (ns: Node[]) => ns.map((n) => n.label)
+
+describe('solutionTree', () => {
+  it('shows the solution as Visual Studio does, folders first', () => {
+    // Arrange
+    const ws = solution()
+
+    // Act
+    const root = solutionTree(ws)
+
+    // Assert
+    expect(root.label).toBe("Solution 'Game'")
+    expect(root.detail).toBe('3 projects')
+    expect(labels(kids(root))).toEqual(['Libs', 'Broken', 'Game'])
+  })
+
+  it('makes a project’s files only when it opens, and joins lone filters', () => {
+    // Arrange
+    const game = kids(solutionTree(solution())).find((n) => n.label === 'Game')!
+
+    // Act
+    const before = game.children
+    const filters = kids(game)
+
+    // Assert
+    expect(before).toBeUndefined()
+    expect(labels(filters)).toEqual(['Header Files', 'Source Files'])
+    const source = filters[1]
+    expect(labels(kids(source))).toEqual(['engine/render', 'main.cpp'])
+    expect(game.icon).toBe('terminal')
+    expect(game.target).toBe('Game')
+  })
+
+  it('marks a project it could not read', () => {
+    // Arrange + Act
+    const broken = kids(solutionTree(solution())).find((n) => n.label === 'Broken')!
+
+    // Assert
+    expect(broken.kind).toBe('error')
+    expect(broken.detail).toBe('cannot read')
+  })
+
+  it('names a CMake project not configured yet', () => {
+    // Arrange
+    const ws = { ...solution(), system: 'cmake', state: 'unconfigured' as const }
+
+    // Act
+    const root = solutionTree(ws)
+
+    // Assert
+    expect(root.label).toBe('Game')
+    expect(root.detail).toBe('not configured')
+  })
+})
+
+describe('rows', () => {
+  it('shows open nodes only', () => {
+    // Arrange
+    const root = solutionTree(solution())
+
+    // Act
+    const shut = rows(root, new Set(), '')
+    const opened = rows(root, new Set([root.id]), '')
+
+    // Assert
+    expect(shut.map((r) => r.node.label)).toEqual(["Solution 'Game'"])
+    expect(opened.map((r) => [r.node.label, r.depth])).toEqual([
+      ["Solution 'Game'", 0],
+      ['Libs', 1],
+      ['Broken', 1],
+      ['Game', 1],
+    ])
+  })
+
+  it('filters to the files that match and what holds them, open', () => {
+    // Arrange
+    const root = solutionTree(solution())
+    const core = () => kids(kids(root)[0])[0]
+
+    // Act
+    const found = rows(root, new Set(), 'draw')
+
+    // Assert
+    expect(found.map((r) => r.node.label)).toEqual(["Solution 'Game'", 'Game', 'Source Files', 'engine/render', 'draw.cpp'])
+    expect(core().lazy).toBeDefined() // a project without a match is not made
+  })
+})
+
+describe('pathTo', () => {
+  it('finds the nodes above a file, whatever its case', () => {
+    // Arrange
+    const root = solutionTree(solution())
+
+    // Act
+    const ids = pathTo(root, '/W/Game/src/Player.H')
+    const none = pathTo(root, '/w/nowhere.cpp')
+
+    // Assert
+    expect(ids).toHaveLength(4)
+    expect(ids![ids!.length - 1]).toContain('player.h')
+    expect(none).toBeNull()
+  })
+})

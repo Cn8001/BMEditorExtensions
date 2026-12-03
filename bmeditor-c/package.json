@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vue-tsc --noEmit -p tsconfig.json && vite build --config vite.config.mjs"
+    "build": "vue-tsc --noEmit -p tsconfig.json && vite build --config vite.config.mjs",
+    "test": "npm run build && vitest run"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -11,8 +12,12 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@vitejs/plugin-vue": "6.0.10",
+    "@vue/test-utils": "2.4.11",
+    "happy-dom": "21.0.4",
+    "postcss": "8.5.34",
     "typescript": "5.9.3",
     "vite": "8.3.5",
+    "vitest": "5.0.5",
     "vue": "3.5.44",
     "vue-tsc": "3.3.13"
   }
