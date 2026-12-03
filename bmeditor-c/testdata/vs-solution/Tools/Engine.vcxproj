@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Development_Editor|x64"><Configuration>Development_Editor</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Shipping|x64"><Configuration>Shipping</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Development_Editor|x64'">
+    <NMakeBuildCommandLine>..\Build\Build.bat GameEditor Win64 Development</NMakeBuildCommandLine>
+    <NMakeOutput>..\Binaries\Win64\GameEditor.exe</NMakeOutput>
+    <NMakePreprocessorDefinitions>WITH_EDITOR=1;UE_BUILD_DEVELOPMENT=1</NMakePreprocessorDefinitions>
+    <NMakeIncludeSearchPath>..\Engine\Source\Runtime\Core\Public;..\Intermediate\Build</NMakeIncludeSearchPath>
+    <NMakeForcedIncludes>..\Intermediate\Definitions.h</NMakeForcedIncludes>
+    <AdditionalOptions>/std:c++20</AdditionalOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="..\Engine\Source\Runtime\Core\Private\Core.cpp" />
+  </ItemGroup>
+</Project>

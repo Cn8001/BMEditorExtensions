@@ -1,0 +1,103 @@
+[
+  {
+    "directory": "$ROOT/Game",
+    "file": "$ROOT/Game/src/main.cpp",
+    "arguments": [
+      "clang++",
+      "-x",
+      "c++",
+      "-std=c++20",
+      "-DGAME",
+      "-DCOMMON=1",
+      "-DUNICODE",
+      "-D_UNICODE",
+      "-D_DEBUG",
+      "-I$ROOT/Core/include",
+      "-I$ROOT/third_party",
+      "-c",
+      "$ROOT/Game/src/main.cpp"
+    ]
+  },
+  {
+    "directory": "$ROOT/Game",
+    "file": "$ROOT/Game/src/player.cpp",
+    "arguments": [
+      "clang++",
+      "-x",
+      "c++",
+      "-std=c++20",
+      "-DPLAYER",
+      "-DGAME",
+      "-DCOMMON=1",
+      "-DUNICODE",
+      "-D_UNICODE",
+      "-D_DEBUG",
+      "-I$ROOT/Core/include",
+      "-I$ROOT/third_party",
+      "-c",
+      "$ROOT/Game/src/player.cpp"
+    ]
+  },
+  {
+    "directory": "$ROOT/Game",
+    "file": "$ROOT/Game/src/legacy.c",
+    "arguments": [
+      "clang",
+      "-x",
+      "c",
+      "-DGAME",
+      "-DCOMMON=1",
+      "-DUNICODE",
+      "-D_UNICODE",
+      "-D_DEBUG",
+      "-I$ROOT/Core/include",
+      "-I$ROOT/third_party",
+      "-c",
+      "$ROOT/Game/src/legacy.c"
+    ]
+  },
+  {
+    "directory": "$ROOT/Core",
+    "file": "$ROOT/Core/src/core.cpp",
+    "arguments": [
+      "clang++",
+      "-x",
+      "c++",
+      "-std=c++20",
+      "-I$ROOT/Core/include",
+      "-c",
+      "$ROOT/Core/src/core.cpp"
+    ]
+  },
+  {
+    "directory": "$ROOT/Core",
+    "file": "$ROOT/Core/src/extra.cpp",
+    "arguments": [
+      "clang++",
+      "-x",
+      "c++",
+      "-std=c++20",
+      "-I$ROOT/Core/include",
+      "-c",
+      "$ROOT/Core/src/extra.cpp"
+    ]
+  },
+  {
+    "directory": "$ROOT/Tools",
+    "file": "$ROOT/Engine/Source/Runtime/Core/Private/Core.cpp",
+    "arguments": [
+      "clang++",
+      "-x",
+      "c++",
+      "-std=c++20",
+      "-DWITH_EDITOR=1",
+      "-DUE_BUILD_DEVELOPMENT=1",
+      "-I$ROOT/Engine/Source/Runtime/Core/Public",
+      "-I$ROOT/Intermediate/Build",
+      "-include",
+      "$ROOT/Intermediate/Definitions.h",
+      "-c",
+      "$ROOT/Engine/Source/Runtime/Core/Private/Core.cpp"
+    ]
+  }
+]

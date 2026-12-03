@@ -23,6 +23,9 @@ type Workspace struct {
 	State string `json:"state"`
 	// Problems are what could not be read, each about one file.
 	Problems []string `json:"problems,omitempty"`
+	// Cache is the provider's own, kept between its calls on this
+	// workspace; never sent.
+	Cache any `json:"-"`
 }
 
 // Configuration is one way to build: a solution's configuration and
@@ -82,11 +85,12 @@ type ProjectInfo struct {
 
 // Target is something that can be run or debugged.
 type Target struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Artifact string `json:"artifact,omitempty"` // the program, once built
-	Dir      string `json:"dir,omitempty"`      // where it runs
-	Runnable bool   `json:"runnable"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Artifact string   `json:"artifact,omitempty"` // the program, once built
+	Dir      string   `json:"dir,omitempty"`      // where it runs
+	Args     []string `json:"args,omitempty"`     // what it runs with
+	Runnable bool     `json:"runnable"`
 }
 
 // Lang is a translation unit's language.
