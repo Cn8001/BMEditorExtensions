@@ -1,19 +1,32 @@
-// Command c-host is the C/C++ extension's backend. The editor starts it
-// as the backend, and the frontend calls its methods with api.call; with
-// the argument lsp it is the language server of C and C++ instead.
+// Command c-host is the C/C++ extension's backend. The editor starts it as
+// the backend, and the frontend calls its methods with api.call; with the
+// argument lsp it is the language server of C and C++ instead.
+//
+// The backend opens the folder with the project system that fits it
+// (internal/providers): the Solution Explorer's tree, the configurations,
+// the targets. It writes the compilation database clangd reads, and runs
+// builds and programs, one at a time, telling the frontend as they go.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"bmeditor-c/bmext/host"
+	"bmeditor-c/internal/build"
 	"bmeditor-c/internal/loose"
 	"bmeditor-c/internal/lsp"
+	"bmeditor-c/internal/model"
+	"bmeditor-c/internal/provider"
+	"bmeditor-c/internal/providers"
+	"bmeditor-c/internal/settings"
+	"bmeditor-c/internal/toolchain"
 )
 
 func main() {
@@ -24,133 +37,194 @@ func main() {
 		}
 		return
 	}
+	data, err := settings.Data()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "c-host:", err)
+		os.Exit(1)
+	}
 	s := host.New()
-	runner := &runState{}
-	s.Handle("workspace", func(_ context.Context, _ json.RawMessage) (any, error) {
-		root, err := projectRoot(s)
-		if err != nil {
-			return nil, err
-		}
-		settings := s.Context().Project.Settings
-		ws, err := loose.OpenWithSettings(root, settings)
-		if err != nil {
-			return nil, err
-		}
-		if len(settings) != 0 {
-			if err := loose.Save(root, ws.Config); err != nil {
-				return nil, &host.Error{Code: "INVALID_CONFIG", Message: err.Error()}
-			}
-		}
-		return ws, nil
-	})
-	s.Handle("headers", func(_ context.Context, raw json.RawMessage) (any, error) {
-		root, err := projectRoot(s)
-		if err != nil {
-			return nil, err
-		}
-		var p struct {
-			File   string `json:"file"`
-			Prefix string `json:"prefix"`
-			Angled bool   `json:"angled"`
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return nil, &host.Error{Code: "BAD_PARAMS", Message: err.Error()}
-		}
-		cfg, err := loose.Load(root)
-		if err != nil {
-			return nil, err
-		}
-		cfg = loose.ApplySettings(cfg, s.Context().Project.Settings)
-		return loose.Headers(root, cfg, p.File, p.Prefix, p.Angled), nil
-	})
-	s.Handle("build", func(ctx context.Context, _ json.RawMessage) (any, error) {
-		root, cfg, err := projectConfig(s)
-		if err != nil {
-			return nil, err
-		}
-		return loose.Build(ctx, root, cfg)
-	})
-	s.Handle("run", func(ctx context.Context, _ json.RawMessage) (any, error) {
-		root, cfg, err := projectConfig(s)
-		if err != nil {
-			return nil, err
-		}
-		runCtx, cancel := context.WithCancel(ctx)
-		if !runner.start(cancel) {
-			cancel()
-			return nil, &host.Error{Code: "ALREADY_RUNNING", Message: "A C program is already running."}
-		}
-		defer runner.finish()
-		result, err := loose.Run(runCtx, root, cfg)
-		if err != nil {
-			message := err.Error()
-			if result.Build.Output != "" {
-				message += "\n" + result.Build.Output
-			}
-			if result.Output != "" {
-				message += "\n" + result.Output
-			}
-			return nil, &host.Error{Code: "RUN_FAILED", Message: message}
-		}
-		return result, nil
-	})
-	s.Handle("stop", func(_ context.Context, _ json.RawMessage) (any, error) {
-		runner.stop()
-		return nil, nil
-	})
+	register(s, &state{data: data})
 	host.Run(s)
 }
 
-type runState struct {
-	mu     sync.Mutex
-	cancel context.CancelFunc
+// state is what the backend keeps between calls: the open workspace.
+type state struct {
+	data string // the extension's data folder
+
+	mu       sync.Mutex
+	root     string
+	ws       *model.Workspace
+	p        provider.Provider
+	s        settings.Settings
+	debugger *string // found once
+
+	runner build.Runner
 }
 
-func (r *runState) start(cancel context.CancelFunc) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.cancel != nil {
-		return false
+// root is the folder the extension works in: the open folder, else the
+// project's.
+func root(s *host.Server) (string, error) {
+	c := s.Context()
+	r := c.Folder
+	if r == "" {
+		r = c.Project.Dir
 	}
-	r.cancel = cancel
-	return true
+	if r == "" {
+		return "", &host.Error{Code: "NO_FOLDER", Message: "Open a folder of C or C++ code first."}
+	}
+	return filepath.Abs(r)
 }
 
-func (r *runState) finish() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.cancel = nil
+func params[T any](raw json.RawMessage) (T, error) {
+	var v T
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return v, &host.Error{Code: "BAD_PARAMS", Message: err.Error()}
+		}
+	}
+	return v, nil
 }
 
-func (r *runState) stop() {
-	r.mu.Lock()
-	cancel := r.cancel
-	r.mu.Unlock()
-	if cancel != nil {
-		cancel()
+// handler wraps a method that needs the open folder.
+func handler[T any](s *host.Server, fn func(ctx context.Context, root string, p T) (any, error)) host.Handler {
+	return func(ctx context.Context, raw json.RawMessage) (any, error) {
+		r, err := root(s)
+		if err != nil {
+			return nil, err
+		}
+		p, err := params[T](raw)
+		if err != nil {
+			return nil, err
+		}
+		return fn(ctx, r, p)
 	}
 }
 
-func projectRoot(s *host.Server) (string, error) {
-	ctx := s.Context()
-	root := ctx.Folder
-	if root == "" {
-		root = ctx.Project.Dir
+type none struct{}
+
+// settingsFor are the editor's settings, the project's over the global
+// ones, with the user's picks in the Solution Explorer over both.
+func (st *state) settingsFor(s *host.Server, root string) settings.Settings {
+	c := s.Context()
+	values := map[string]string{}
+	maps.Copy(values, c.Settings)
+	for k, v := range c.Project.Settings {
+		if v != "" {
+			values[k] = v
+		}
 	}
-	if root == "" {
-		return "", &host.Error{Code: "NO_FOLDER", Message: "Open a C project folder first."}
-	}
-	return filepath.Abs(root)
+	out := settings.From(values)
+	loadPicks(st.data, root).apply(&out)
+	return out
 }
 
-func projectConfig(s *host.Server) (string, loose.Config, error) {
-	root, err := projectRoot(s)
+// open reads the folder again, writes its database, and saves the settings
+// for the language server. It answers what the frontend shows.
+func (st *state) open(ctx context.Context, s *host.Server, root string) (any, error) {
+	set := st.settingsFor(s, root)
+	ws, p, err := providers.Open(ctx, root, set)
+	if errors.Is(err, providers.ErrNoProject) {
+		return nil, &host.Error{Code: "NO_PROJECT", Message: "No C or C++ project or sources in " + filepath.Base(root) + "."}
+	}
 	if err != nil {
-		return "", loose.Config{}, err
+		return nil, &host.Error{Code: "LOAD_FAILED", Message: err.Error()}
 	}
-	cfg, err := loose.Load(root)
-	if err != nil {
-		return "", loose.Config{}, err
+	if err := settings.Save(st.data, root, set); err != nil {
+		return nil, err
 	}
-	return root, loose.ApplySettings(cfg, s.Context().Project.Settings), nil
+	changed := false
+	var problem string
+	if _, c, err := providers.Regenerate(ctx, p, ws, set, st.data); err != nil {
+		problem = "The compilation database was not written: " + err.Error()
+	} else {
+		changed = c
+	}
+	st.mu.Lock()
+	st.root, st.ws, st.p, st.s = root, ws, p, set
+	st.mu.Unlock()
+	return st.answer(changed, problem), nil
+}
+
+// workspaceAnswer is the frontend's view of the workspace.
+type workspaceAnswer struct {
+	Workspace *model.Workspace `json:"workspace"`
+	// Changed says the database changed: clangd should start again.
+	Changed  bool   `json:"changed"`
+	Clangd   string `json:"clangd"`   // its path, "" when not found
+	Debugger string `json:"debugger"` // the manifest's debugger id, "" with none
+	Problem  string `json:"problem,omitempty"`
+}
+
+func (st *state) answer(changed bool, problem string) workspaceAnswer {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.debugger == nil {
+		d := toolchain.Debugger()
+		st.debugger = &d
+	}
+	return workspaceAnswer{Workspace: st.ws, Changed: changed, Clangd: toolchain.Clangd(st.s.ClangdPath), Debugger: *st.debugger, Problem: problem}
+}
+
+// current is the open workspace of root, read when it is not open yet.
+func (st *state) current(ctx context.Context, s *host.Server, root string) (*model.Workspace, provider.Provider, settings.Settings, error) {
+	st.mu.Lock()
+	ws, p, set, open := st.ws, st.p, st.s, st.root
+	st.mu.Unlock()
+	if ws != nil && open == root {
+		return ws, p, set, nil
+	}
+	if _, err := st.open(ctx, s, root); err != nil {
+		return nil, nil, set, err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ws, st.p, st.s, nil
+}
+
+func register(s *host.Server, st *state) {
+	s.Handle("workspace", handler(s, func(ctx context.Context, root string, _ none) (any, error) {
+		return st.open(ctx, s, root)
+	}))
+
+	// setConfiguration picks the configuration (a preset, for CMake) and
+	// platform, as Visual Studio's drop-downs do.
+	s.Handle("setConfiguration", handler(s, func(ctx context.Context, root string, p struct {
+		Configuration string `json:"configuration"`
+		Platform      string `json:"platform"`
+	}) (any, error) {
+		picks := loadPicks(st.data, root)
+		picks.Configuration, picks.Platform = p.Configuration, p.Platform
+		if err := picks.save(st.data, root); err != nil {
+			return nil, err
+		}
+		return st.open(ctx, s, root)
+	}))
+
+	s.Handle("setStartup", handler(s, func(ctx context.Context, root string, p struct {
+		Target string `json:"target"`
+	}) (any, error) {
+		picks := loadPicks(st.data, root)
+		picks.Startup = p.Target
+		if err := picks.save(st.data, root); err != nil {
+			return nil, err
+		}
+		return st.open(ctx, s, root)
+	}))
+
+	// headers are the #include names to offer when clangd is missing.
+	s.Handle("headers", handler(s, func(_ context.Context, root string, p struct {
+		File   string `json:"file"`
+		Prefix string `json:"prefix"`
+		Angled bool   `json:"angled"`
+	}) (any, error) {
+		cfg, err := loose.Load(root)
+		if err != nil {
+			cfg = loose.Defaults()
+		}
+		cfg = loose.ApplySettings(cfg, st.settingsFor(s, root).Raw)
+		return loose.Headers(root, cfg, p.File, p.Prefix, p.Angled), nil
+	}))
+
+	registerJobs(s, st)
+	registerTools(s, st)
 }
