@@ -1,11 +1,11 @@
 {
   "name": "c",
-  "displayName": "C Language Support",
-  "version": "0.1.0",
-  "description": "C language support for BMEditor including syntax highlighting, code completion, and build system integration.",
+  "displayName": "C/C++",
+  "version": "0.2.0",
+  "description": "C and C++ for BMEditor as Visual Studio and Rider have them: clangd IntelliSense, a Solution Explorer for Visual Studio solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
-  "engines": { "bmeditor": ">=0.1.8" },
-  "frontend": { "script": "frontend/index.js" },
+  "engines": { "bmeditor": ">=0.2.0" },
+  "frontend": { "script": "frontend/index.js", "style": "frontend/style.css" },
   "backend": { "command": "bin/c-host" },
   "build": { "command": ["make", "dist"], "output": "dist" },
   "languages": [
@@ -20,35 +20,21 @@
       "grammar": "c",
       "server": {
         "command": ["./bin/c-host", "lsp"],
-        "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
+        "install": "Install clangd (LLVM), then reload the window. Its path can be set in Settings › C/C++."
       }
     },
     {
-      "id": "c-header",
-      "label": "C",
-      "extensions": [".h"],
+      "id": "cpp",
+      "label": "C++",
+      "extensions": [".cpp", ".cc", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp", ".ixx", ".cppm", ".inc"],
       "codicon": "file-code",
-      "color": "#7768d8",
+      "color": "#659ad2",
       "lineComment": "//",
       "blockComment": ["/*", "*/"],
-      "grammar": "c",
+      "grammar": "cpp",
       "server": {
         "command": ["./bin/c-host", "lsp"],
-        "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
-      }
-    },
-    {
-      "id": "c-include",
-      "label": "C Header",
-      "extensions": [".inc"],
-      "codicon": "file-code",
-      "color": "#f38ba8",
-      "lineComment": "//",
-      "blockComment": ["/*", "*/"],
-      "grammar": "c",
-      "server": {
-        "command": ["./bin/c-host", "lsp"],
-        "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
+        "install": "Install clangd (LLVM), then reload the window. Its path can be set in Settings › C/C++."
       }
     }
   ],
@@ -57,19 +43,41 @@
       "kind": "c",
       "label": "C",
       "title": "C project",
-      "text": "A lightweight C project with a configurable C compiler, include paths, and clangd.",
+      "text": "A C program with a Makefile, built with gcc or clang.",
       "icon": "icon.svg",
       "folder": "CProject",
-      "detect": ["*.c", "*.h", "CMakeLists.txt", "Makefile", ".bmeditor-c.json"],
+      "detect": ["*.c", ".bmeditor-c.json"],
+      "detectIf": [
+        { "glob": "Makefile", "contains": "CFLAGS" },
+        { "glob": "makefile", "contains": "CFLAGS" },
+        { "glob": "GNUmakefile", "contains": "CFLAGS" }
+      ],
       "template": "templates/c",
       "open": ["main.c"]
+    },
+    {
+      "kind": "cpp",
+      "label": "C++",
+      "title": "C++ project",
+      "text": "A C++ program with CMake and presets: a library and an app, ready for Build, Run and Debug.",
+      "icon": "icon.svg",
+      "folder": "CppProject",
+      "detect": ["*.vcxproj", "CMakePresets.json", "CMakeLists.txt", "*.cpp", "*.cc", "*.cxx"],
+      "detectIf": [
+        { "glob": "*.sln", "contains": "8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942" },
+        { "glob": "Makefile", "contains": "CXXFLAGS" },
+        { "glob": "makefile", "contains": "CXXFLAGS" },
+        { "glob": "GNUmakefile", "contains": "CXXFLAGS" }
+      ],
+      "template": "templates/cpp-cmake",
+      "open": ["src/main.cpp"]
     }
   ],
   "debuggers": [
     {
       "id": "gdb",
       "label": "GDB",
-      "languages": ["c", "c-header", "c-include"],
+      "languages": ["c", "cpp"],
       "command": ["gdb", "-i", "dap"],
       "transport": "stdio",
       "install": "Install GDB 14 or newer and make it available on PATH.",
@@ -80,16 +88,80 @@
         "cwd": "${fileDirname}",
         "stopAtBeginningOfMainSubprogram": false
       }
+    },
+    {
+      "id": "lldb",
+      "label": "LLDB",
+      "languages": ["c", "cpp"],
+      "command": ["lldb-dap"],
+      "transport": "stdio",
+      "install": "Install LLVM's lldb-dap (lldb-vscode before LLVM 18) and make it available on PATH.",
+      "prepare": ["clang", "-g", "-O0", "-o", "${fileDirname}/${fileBasenameNoExtension}", "${file}"],
+      "cleanup": ["${fileDirname}/${fileBasenameNoExtension}"],
+      "launch": {
+        "program": "${fileDirname}/${fileBasenameNoExtension}",
+        "cwd": "${fileDirname}",
+        "stopOnEntry": false
+      }
     }
   ],
   "settings": [
-    { "key": "compiler", "label": "C compiler executable", "description": "Executable name or path, e.g. gcc, clang, or /opt/toolchain/bin/cc. Put extra switches in Compiler arguments.", "type": "string", "scope": "project", "default": "gcc" },
-    { "key": "freestanding", "label": "Freestanding project", "description": "Hide hosted C standard headers and use only real configured/compiler include folders.", "type": "boolean", "scope": "project", "default": "false", "style": "switch" },
-    { "key": "includeDirs", "label": "Header folders", "description": "Separate include directories with commas or semicolons. Supports project-relative or absolute paths, including kernel and OS SDK headers.", "type": "string", "scope": "project" },
-    { "key": "linkDirs", "label": "Library folders", "description": "Separate library folders with commas or semicolons.", "type": "string", "scope": "project" },
-    { "key": "libraries", "label": "Libraries", "description": "Separate library names with commas or semicolons, without the -l prefix.", "type": "string", "scope": "project" },
-    { "key": "compilerArgs", "label": "Compiler arguments", "description": "Separate arguments with commas or semicolons, e.g. -ffreestanding;-m32.", "type": "string", "scope": "project" },
-    { "key": "linkerArgs", "label": "Linker arguments", "description": "Separate arguments with commas or semicolons, e.g. -nostdlib;-Tkernel.ld.", "type": "string", "scope": "project" },
-    { "key": "output", "label": "Build output", "description": "Output executable path relative to the project folder.", "type": "string", "scope": "project", "default": "build/app" }
+    {
+      "key": "system",
+      "label": "Project system",
+      "description": "What reads the folder. Auto picks a Visual Studio solution, then CMake, then a Makefile, then a plain folder of sources.",
+      "scope": "both",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Auto" },
+        { "value": "msbuild", "label": "Visual Studio solution (MSBuild)" },
+        { "value": "cmake", "label": "CMake" },
+        { "value": "make", "label": "Makefile" },
+        { "value": "loose", "label": "Folder of sources" }
+      ]
+    },
+    { "key": "solution", "label": "Solution", "description": "The .sln to open when the folder has several, relative to it.", "scope": "project" },
+    { "key": "configuration", "label": "Configuration", "description": "The configuration to start on, such as Debug or Release. The Solution Explorer's picker overrides it.", "scope": "project" },
+    { "key": "platform", "label": "Platform", "description": "The solution platform to start on, such as x64.", "scope": "project" },
+    { "key": "preset", "label": "CMake configure preset", "description": "The configure preset to start on. The Solution Explorer's picker overrides it.", "scope": "project" },
+    { "key": "startupProject", "label": "Startup project", "description": "The project or target Run and Debug start. The Solution Explorer's Set as Startup Project overrides it.", "scope": "project" },
+    { "key": "makePath", "label": "make path", "description": "make, mingw32-make or a full path. Found on PATH by default.", "type": "path", "scope": "both" },
+    { "key": "makeArgs", "label": "make arguments", "description": "Added to every make call, separated by commas or semicolons, e.g. -j8;CONFIG=debug.", "scope": "project" },
+    { "key": "program", "label": "Program", "description": "The program Run and Debug start in a Makefile project, relative to the folder. Found from make's link commands by default.", "scope": "project" },
+    { "key": "cmakePath", "label": "CMake path", "description": "Found on PATH and in Visual Studio by default.", "type": "path", "scope": "global" },
+    { "key": "msbuildPath", "label": "MSBuild path", "description": "Found with vswhere by default (Windows).", "type": "path", "scope": "global" },
+    { "key": "clangdPath", "label": "clangd path", "description": "Found on PATH and in LLVM's and Visual Studio's folders by default.", "type": "path", "scope": "global" },
+    { "key": "clangdArgs", "label": "clangd arguments", "description": "More clangd arguments, separated by commas or semicolons. One the extension passes too, such as --log, is replaced.", "scope": "both" },
+    { "key": "clangTidy", "label": "clang-tidy checks", "description": "Run the .clang-tidy checks of the project as you type.", "type": "boolean", "scope": "both", "default": "false", "style": "switch" },
+    {
+      "key": "headerInsertion",
+      "label": "Insert #include on completion",
+      "scope": "both",
+      "default": "never",
+      "options": [
+        { "value": "never", "label": "Never" },
+        { "value": "iwyu", "label": "When the symbol's header is missing" }
+      ]
+    },
+    {
+      "key": "completionStyle",
+      "label": "Completion of overloads",
+      "scope": "both",
+      "default": "detailed",
+      "options": [
+        { "value": "detailed", "label": "One entry for each overload" },
+        { "value": "bundled", "label": "One entry for all overloads" }
+      ]
+    },
+    { "key": "inactiveRegions", "label": "Dim inactive #if blocks", "type": "boolean", "scope": "both", "default": "true", "style": "switch" },
+    { "key": "formatOnSave", "label": "Format on save", "description": "Format with clang-format (the project's .clang-format) when a C or C++ file is saved.", "type": "boolean", "scope": "both", "default": "false", "style": "switch" },
+    { "key": "compiler", "label": "C compiler", "description": "For a folder of sources without a build system: gcc, clang, or a path such as /opt/toolchain/bin/arm-none-eabi-gcc. Its C++ sibling compiles C++.", "scope": "project", "default": "gcc" },
+    { "key": "freestanding", "label": "Freestanding", "description": "Folder of sources: leave the hosted C library's headers out, for a kernel or firmware.", "type": "boolean", "scope": "project", "default": "false", "style": "switch" },
+    { "key": "includeDirs", "label": "Header folders", "description": "Folder of sources: separated by commas or semicolons; relative to the folder or absolute.", "scope": "project" },
+    { "key": "linkDirs", "label": "Library folders", "description": "Folder of sources: separated by commas or semicolons.", "scope": "project" },
+    { "key": "libraries", "label": "Libraries", "description": "Folder of sources: separated by commas or semicolons, without -l.", "scope": "project" },
+    { "key": "compilerArgs", "label": "Compiler arguments", "description": "Folder of sources: separated by commas or semicolons, e.g. -ffreestanding;-m32.", "scope": "project" },
+    { "key": "linkerArgs", "label": "Linker arguments", "description": "Folder of sources: separated by commas or semicolons, e.g. -nostdlib;-Tkernel.ld.", "scope": "project" },
+    { "key": "output", "label": "Build output", "description": "Folder of sources: the program built, relative to the folder.", "scope": "project", "default": "build/app" }
   ]
 }
