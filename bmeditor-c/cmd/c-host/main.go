@@ -1,18 +1,29 @@
-// Command c-host is the C extension's backend. The editor
-// starts it, and the frontend calls its methods with api.call.
+// Command c-host is the C/C++ extension's backend. The editor starts it
+// as the backend, and the frontend calls its methods with api.call; with
+// the argument lsp it is the language server of C and C++ instead.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 
 	"bmeditor-c/bmext/host"
 	"bmeditor-c/internal/loose"
+	"bmeditor-c/internal/lsp"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "lsp" {
+		if err := lsp.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "c-host lsp:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	s := host.New()
 	runner := &runState{}
 	s.Handle("workspace", func(_ context.Context, _ json.RawMessage) (any, error) {

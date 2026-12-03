@@ -1,0 +1,227 @@
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"bmeditor-c/internal/providers"
+	"bmeditor-c/internal/settings"
+	"bmeditor-c/internal/toolchain"
+)
+
+// These run the real clangd, when it is installed, on the fixtures: what
+// the editor relies on, end to end. CI installs clangd (ci/deps.sh).
+
+func uri(path string) string {
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+}
+
+// session copies a fixture (clangd's index goes in the project), writes its
+// database, and starts the relay with the real clangd.
+func session(t *testing.T, fixture string, files map[string]string) (*editor, string) {
+	t.Helper()
+	bin := toolchain.Clangd("")
+	if bin == "" {
+		t.Skip("clangd is not installed")
+	}
+	root := filepath.Join(t.TempDir(), "project")
+	if fixture != "" {
+		src, _ := filepath.Abs(filepath.Join("..", "..", "testdata", fixture))
+		if err := os.CopyFS(root, os.DirFS(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, text := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := settings.Defaults()
+	ws, p, err := providers.Open(context.Background(), root, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _, err := providers.Regenerate(context.Background(), p, ws, s, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := func() (*exec.Cmd, error) {
+		cmd := exec.Command(bin, Args(s, dir, drivers(dir))...)
+		cmd.Dir = root
+		return cmd, nil
+	}
+	first := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":%q,"capabilities":{"textDocument":{"completion":{"completionItem":{"snippetSupport":true}},"publishDiagnostics":{}}}}}`, uri(root))
+	e := openWith(t, options{launch: launch, inactive: true}, first)
+	t.Cleanup(func() {
+		e.send(`{"jsonrpc":"2.0","id":"bye","method":"shutdown"}`)
+		e.send(`{"jsonrpc":"2.0","method":"exit"}`)
+	})
+	return e, root
+}
+
+// waitFor reads up to a notification of method about file.
+func (e *editor) waitFor(method, file string) map[string]any {
+	e.t.Helper()
+	deadline := time.After(60 * time.Second)
+	for {
+		select {
+		case m, ok := <-e.msgs:
+			if !ok {
+				e.t.Fatalf("the relay closed waiting for %s; log:\n%s", method, e.log.String())
+			}
+			if m["method"] != method {
+				continue
+			}
+			params, _ := m["params"].(map[string]any)
+			doc, _ := params["textDocument"].(map[string]any)
+			if params["uri"] == uri(file) || (doc != nil && doc["uri"] == uri(file)) {
+				return params
+			}
+		case <-deadline:
+			e.t.Fatalf("no %s for %s; log:\n%s", method, file, e.log.String())
+		}
+	}
+}
+
+func (e *editor) openFile(path, lang string) {
+	e.t.Helper()
+	text, err := os.ReadFile(path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.send(didOpen(uri(path), lang, string(text)))
+}
+
+func request(id int, method, file string, line, char int) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":{"textDocument":{"uri":%q},"position":{"line":%d,"character":%d}}}`, id, method, uri(file), line, char)
+}
+
+func errorsIn(diagnostics map[string]any) []string {
+	var out []string
+	list, _ := diagnostics["diagnostics"].([]any)
+	for _, d := range list {
+		d := d.(map[string]any)
+		if d["severity"] == float64(1) {
+			out = append(out, fmt.Sprint(d["message"]))
+		}
+	}
+	return out
+}
+
+func TestClangd_ASolutionsSourceEndToEnd(t *testing.T) {
+	// Arrange
+	e, root := session(t, "vs-solution", nil)
+	init := e.start()
+	main := filepath.Join(root, "Game", "src", "main.cpp")
+	player := filepath.Join(root, "Game", "src", "player.cpp")
+
+	// Act
+	e.openFile(main, "cpp")
+	inactive := e.waitFor("textDocument/inactiveRegions", main)
+	diagnostics := e.waitFor("textDocument/publishDiagnostics", main)
+	completion, _ := e.await2(2, request(2, "textDocument/completion", main, 10, 6))
+	hover, _ := e.await2(3, request(3, "textDocument/hover", main, 9, 3))
+	definition, _ := e.await2(4, request(4, "textDocument/definition", main, 10, 7))
+	other, _ := e.await2(5, fmt.Sprintf(`{"jsonrpc":"2.0","id":5,"method":"textDocument/switchSourceHeader","params":{"uri":%q}}`, uri(player)))
+	symbols, _ := e.await2(6, fmt.Sprintf(`{"jsonrpc":"2.0","id":6,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":%q}}}`, uri(main)))
+	format, _ := e.await2(7, fmt.Sprintf(`{"jsonrpc":"2.0","id":7,"method":"textDocument/formatting","params":{"textDocument":{"uri":%q},"options":{"tabSize":2,"insertSpaces":true}}}`, uri(main)))
+
+	// Assert
+	caps := result(t, init)["capabilities"].(map[string]any)
+	if caps["completionProvider"] == nil || caps["documentFormattingProvider"] == nil {
+		t.Fatalf("capabilities %v", caps)
+	}
+	inside := false
+	for _, r := range inactive["regions"].([]any) {
+		start := r.(map[string]any)["start"].(map[string]any)["line"].(float64)
+		end := r.(map[string]any)["end"].(map[string]any)["line"].(float64)
+		inside = inside || (start <= 5 && 5 <= end)
+	}
+	if !inside {
+		t.Errorf("#if 0 is not inactive: %v", inactive["regions"])
+	}
+	if errs := errorsIn(diagnostics); len(errs) > 0 {
+		t.Errorf("the solution's include folders did not reach clangd: %q", errs)
+	}
+	completes(t, completion, 10, 6, "hurt", "health")
+	if !strings.Contains(fmt.Sprint(hover["result"]), "Player") {
+		t.Errorf("hover %v", hover["result"])
+	}
+	if !strings.Contains(fmt.Sprint(definition["result"]), "player.h") {
+		t.Errorf("definition %v", definition["result"])
+	}
+	if !strings.HasSuffix(fmt.Sprint(other["result"]), "player.h") {
+		t.Errorf("switchSourceHeader %v", other["result"])
+	}
+	if !strings.Contains(fmt.Sprint(symbols["result"]), "main") {
+		t.Errorf("documentSymbol %v", symbols["result"])
+	}
+	if _, ok := format["result"].([]any); !ok {
+		t.Errorf("formatting %v", format)
+	}
+}
+
+// completes checks what the editor's completion relies on: every edit is on
+// the cursor's line, starting at or before it, so the list sits under the
+// word being typed.
+func completes(t *testing.T, answer map[string]any, line, char int, want ...string) {
+	t.Helper()
+	raw, _ := json.Marshal(answer["result"])
+	var list struct {
+		Items []struct {
+			Label      string `json:"label"`
+			FilterText string `json:"filterText"`
+			TextEdit   *struct {
+				Range rng `json:"range"`
+			} `json:"textEdit"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil || len(list.Items) == 0 {
+		t.Fatalf("completion %s", raw)
+	}
+	names := map[string]bool{}
+	for _, it := range list.Items {
+		names[strings.TrimSpace(or(it.FilterText, it.Label))] = true
+		if e := it.TextEdit; e != nil {
+			if e.Range.Start.Line != line || e.Range.End.Line != line || e.Range.Start.Character > char {
+				t.Errorf("%q edits %+v, away from %d:%d", it.Label, e.Range, line, char)
+			}
+		}
+	}
+	for _, w := range want {
+		if !names[w] {
+			t.Errorf("no %q in %v", w, names)
+		}
+	}
+}
+
+func TestClangd_AHeaderOfACFolderIsC(t *testing.T) {
+	// Arrange: new is a name in C, a keyword in C++.
+	e, root := session(t, "", map[string]string{
+		"main.c":  "#include \"shape.h\"\nint main(void) { return area(new); }\n",
+		"shape.h": "static int new = 2;\nint area(int side);\n",
+	})
+	e.start()
+	header := filepath.Join(root, "shape.h")
+
+	// Act: the editor opens .h as C++.
+	e.openFile(header, "cpp")
+	diagnostics := e.waitFor("textDocument/publishDiagnostics", header)
+
+	// Assert
+	if errs := errorsIn(diagnostics); len(errs) > 0 {
+		t.Fatalf("the header was read as C++: %q", errs)
+	}
+}

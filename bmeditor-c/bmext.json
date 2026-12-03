@@ -19,7 +19,7 @@
       "blockComment": ["/*", "*/"],
       "grammar": "c",
       "server": {
-        "command": ["./bin/c-ls"],
+        "command": ["./bin/c-host", "lsp"],
         "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
       }
     },
@@ -33,7 +33,7 @@
       "blockComment": ["/*", "*/"],
       "grammar": "c",
       "server": {
-        "command": ["./bin/c-ls"],
+        "command": ["./bin/c-host", "lsp"],
         "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
       }
     },
@@ -47,7 +47,7 @@
       "blockComment": ["/*", "*/"],
       "grammar": "c",
       "server": {
-        "command": ["./bin/c-ls"],
+        "command": ["./bin/c-host", "lsp"],
         "install": "Install clangd (LLVM) and a C compiler, then restart BMEditor."
       }
     }

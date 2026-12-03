@@ -1,0 +1,435 @@
+package lsp
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"bmeditor-c/internal/frame"
+)
+
+// The test binary is the fake clangd too: run with BMX_FAKE_CLANGD it
+// serves a little of the protocol, enough to see what reaches it.
+func TestMain(m *testing.M) {
+	if os.Getenv("BMX_FAKE_CLANGD") == "1" {
+		fakeClangd()
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fakeClangd() {
+	in := bufio.NewReader(os.Stdin)
+	out := frame.NewWriter(os.Stdout)
+	texts := map[string]string{}
+	versions := map[string]int{}
+	answers := 0
+	reply := func(id json.RawMessage, result any) {
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		_ = out.Write(body)
+	}
+	for {
+		body, err := frame.Read(in)
+		if err != nil {
+			return
+		}
+		m := parse(body)
+		var p struct {
+			TextDocument struct {
+				URI     string `json:"uri"`
+				Text    string `json:"text"`
+				Version int    `json:"version"`
+			} `json:"textDocument"`
+			ContentChanges []struct {
+				Text string `json:"text"`
+			} `json:"contentChanges"`
+		}
+		_ = json.Unmarshal(m.Params, &p)
+		switch m.Method {
+		case "":
+			answers++
+		case "initialize":
+			reply(m.ID, map[string]any{"capabilities": map[string]any{"hoverProvider": true}, "pid": os.Getpid(), "params": m.Params})
+		case "textDocument/didOpen":
+			texts[p.TextDocument.URI], versions[p.TextDocument.URI] = p.TextDocument.Text, p.TextDocument.Version
+			_ = out.Write([]byte(`{"jsonrpc":"2.0","id":"s1","method":"window/workDoneProgress/create","params":{"token":"t"}}`))
+			_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":1,"message":"bad thing"}}`))
+			_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":3,"message":"info thing"}}`))
+		case "textDocument/didChange":
+			texts[p.TextDocument.URI], versions[p.TextDocument.URI] = p.ContentChanges[len(p.ContentChanges)-1].Text, p.TextDocument.Version
+		case "test/hover":
+			uri := p.TextDocument.URI
+			reply(m.ID, map[string]any{"pid": os.Getpid(), "text": texts[uri], "version": versions[uri], "answers": answers, "open": len(texts)})
+		case "test/slow":
+		case "test/crash":
+			os.Exit(3)
+		case "shutdown":
+			reply(m.ID, nil)
+		case "exit":
+			os.Exit(0)
+		}
+	}
+}
+
+func fake() (*exec.Cmd, error) {
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), "BMX_FAKE_CLANGD=1")
+	return cmd, nil
+}
+
+// editor is the editor's side of serve.
+type editor struct {
+	t      *testing.T
+	to     *frame.Writer
+	input  io.Closer
+	msgs   chan map[string]any
+	served chan error
+	log    *syncBuffer
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+const initialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":"file:///w","capabilities":{"textDocument":{"hover":{}}}}}`
+
+func open(t *testing.T, inactive bool) *editor {
+	t.Helper()
+	return openWith(t, options{launch: fake, inactive: inactive}, initialize)
+}
+
+// openWith runs serve with o, the editor's first message being first; o's
+// log is the editor's.
+func openWith(t *testing.T, o options, first string) *editor {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	e := &editor{t: t, to: frame.NewWriter(inW), input: inW, msgs: make(chan map[string]any, 100), served: make(chan error, 1), log: &syncBuffer{}}
+	go func() {
+		o.log = e.log
+		e.served <- serve(bufio.NewReader(inR), frame.NewWriter(outW), []byte(first), o)
+		_ = outW.Close()
+	}()
+	go func() {
+		br := bufio.NewReader(outR)
+		for {
+			body, err := frame.Read(br)
+			if err != nil {
+				close(e.msgs)
+				return
+			}
+			var m map[string]any
+			_ = json.Unmarshal(body, &m)
+			e.msgs <- m
+		}
+	}()
+	t.Cleanup(func() { _ = inW.Close() })
+	return e
+}
+
+func (e *editor) send(v string) {
+	e.t.Helper()
+	if err := e.to.Write([]byte(v)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// await reads messages up to the answer to id, and gives it with the
+// messages before it.
+func (e *editor) await(id any) (map[string]any, []map[string]any) {
+	e.t.Helper()
+	want := fmt.Sprint(id)
+	var before []map[string]any
+	for {
+		select {
+		case m, ok := <-e.msgs:
+			if !ok {
+				e.t.Fatalf("the relay closed before answering %v; got %v", id, before)
+			}
+			if _, isReq := m["method"]; !isReq && fmt.Sprint(m["id"]) == want {
+				return m, before
+			}
+			before = append(before, m)
+		case <-time.After(10 * time.Second):
+			e.t.Fatalf("no answer to %v; got %v", id, before)
+		}
+	}
+}
+
+func (e *editor) start() map[string]any {
+	e.t.Helper()
+	init, _ := e.await(1)
+	e.send(`{"jsonrpc":"2.0","method":"initialized","params":{}}`)
+	return init
+}
+
+func result(t *testing.T, m map[string]any) map[string]any {
+	t.Helper()
+	r, ok := m["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("no result in %v", m)
+	}
+	return r
+}
+
+func hover(id int, uri string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"test/hover","params":{"textDocument":{"uri":%q}}}`, id, uri)
+}
+
+func didOpen(uri, lang, text string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":%q,"languageId":%q,"version":1,"text":%q}}}`, uri, lang, text)
+}
+
+func TestServe_AsksForInactiveRegionsAndKeepsTheEditorsCapabilities(t *testing.T) {
+	// Arrange
+	e := open(t, true)
+
+	// Act
+	init := e.start()
+
+	// Assert
+	params := result(t, init)["params"].(map[string]any)
+	td := params["capabilities"].(map[string]any)["textDocument"].(map[string]any)
+	if td["hover"] == nil || td["inactiveRegionsCapabilities"].(map[string]any)["inactiveRegions"] != true {
+		t.Fatalf("textDocument capabilities %v", td)
+	}
+}
+
+func TestServe_CAndCppReachOneClangd(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+
+	// Act
+	e.send(didOpen("file:///w/a.c", "c", "int a;"))
+	e.send(didOpen("file:///w/b.cpp", "cpp", "int b;"))
+	c, _ := e.await2(2, hover(2, "file:///w/a.c"))
+	cpp, _ := e.await2(3, hover(3, "file:///w/b.cpp"))
+
+	// Assert
+	rc, rcpp := result(t, c), result(t, cpp)
+	if rc["pid"] != rcpp["pid"] || rc["text"] != "int a;" || rcpp["text"] != "int b;" || rcpp["open"] != float64(2) {
+		t.Fatalf("c %v, cpp %v", rc, rcpp)
+	}
+}
+
+func (e *editor) await2(id int, request string) (map[string]any, []map[string]any) {
+	e.t.Helper()
+	e.send(request)
+	return e.await(id)
+}
+
+func TestServe_ClangdsRequestsAndLogs(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+
+	// Act
+	e.send(didOpen("file:///w/a.c", "c", "x"))
+	_, before := e.await2(2, hover(2, "file:///w/a.c"))
+	e.send(`{"jsonrpc":"2.0","id":"s1","result":null}`)
+	after, _ := e.await2(3, hover(3, "file:///w/a.c"))
+
+	// Assert
+	var methods []string
+	for _, m := range before {
+		methods = append(methods, fmt.Sprint(m["method"]))
+	}
+	if strings.Join(methods, " ") != "window/workDoneProgress/create window/logMessage window/logMessage" {
+		t.Fatalf("clangd's messages %q", methods)
+	}
+	if result(t, after)["answers"] != float64(1) {
+		t.Fatalf("the editor's answer did not reach clangd: %v", after)
+	}
+	if log := e.log.String(); !strings.Contains(log, "clangd: bad thing") || strings.Contains(log, "info thing") {
+		t.Fatalf("log %q", log)
+	}
+}
+
+func TestServe_RestartFailsWhatWasPendingAndReopensTheDocuments(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+	first, before := e.await2(2, hover(2, "file:///w/a.cpp"))
+	pid := result(t, first)["pid"]
+	_ = before
+	e.send(`{"jsonrpc":"2.0","id":3,"method":"test/slow","params":{}}`)
+
+	// Act
+	e.send(`{"jsonrpc":"2.0","id":4,"method":"bmeditor/restart","params":{}}`)
+	slow, _ := e.await(3)
+	restarted, _ := e.await(4)
+	e.send(`{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///w/a.cpp","version":2},"contentChanges":[{"text":"int changed;"}]}}`)
+	e.send(`{"jsonrpc":"2.0","id":"s1","result":null}`) // an answer to the old clangd
+	after, _ := e.await2(5, hover(5, "file:///w/a.cpp"))
+
+	// Assert
+	if code := slow["error"].(map[string]any)["code"]; code != float64(contentModified) {
+		t.Fatalf("the pending request got %v", slow)
+	}
+	if _, ok := restarted["result"]; !ok {
+		t.Fatalf("restart answered %v", restarted)
+	}
+	r := result(t, after)
+	if r["pid"] == pid || r["text"] != "int changed;" || r["version"] != float64(2) || r["answers"] != float64(0) {
+		t.Fatalf("after the restart %v (old pid %v)", r, pid)
+	}
+}
+
+func TestServe_ChangesDuringARestartAreNotSentTwice(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "ab"))
+
+	// Act: the change is sent at once after the restart, before the new
+	// clangd has answered its initialize.
+	e.send(`{"jsonrpc":"2.0","id":4,"method":"bmeditor/restart","params":{}}`)
+	e.send(`{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///w/a.cpp","version":2},"contentChanges":[{"range":{"start":{"line":0,"character":1},"end":{"line":0,"character":1}},"text":"X"}]}}`)
+	e.await(4)
+	after, _ := e.await2(5, hover(5, "file:///w/a.cpp"))
+
+	// Assert
+	if r := result(t, after); r["text"] != "aXb" || r["version"] != float64(2) {
+		t.Fatalf("after the restart %v", r)
+	}
+}
+
+func TestServe_StartsClangdAgainAfterACrash(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+	e.send(didOpen("file:///w/a.c", "c", "int a;"))
+	first, _ := e.await2(2, hover(2, "file:///w/a.c"))
+	e.send(`{"jsonrpc":"2.0","id":3,"method":"test/slow","params":{}}`)
+
+	// Act
+	e.send(`{"jsonrpc":"2.0","method":"test/crash","params":{}}`)
+	slow, _ := e.await(3)
+	var after map[string]any
+	for i := 10; i < 60; i++ { // until the new clangd answers
+		m, _ := e.await2(i, hover(i, "file:///w/a.c"))
+		if _, ok := m["result"]; ok {
+			after = m
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Assert
+	if slow["error"] == nil {
+		t.Fatalf("the pending request got %v", slow)
+	}
+	if after == nil || result(t, after)["pid"] == result(t, first)["pid"] || result(t, after)["text"] != "int a;" {
+		t.Fatalf("after the crash %v", after)
+	}
+	if !strings.Contains(e.log.String(), "starting it again") {
+		t.Fatalf("log %q", e.log.String())
+	}
+}
+
+func TestServe_GivesUpOnAClangdThatKeepsCrashing(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+
+	// Act
+	var gaveUp map[string]any
+	for i := 0; i < crashLimit+1 && gaveUp == nil; i++ {
+		e.send(`{"jsonrpc":"2.0","method":"test/crash","params":{}}`)
+		for id := 100 * (i + 1); ; id++ {
+			m, before := e.await2(id, hover(id, "file:///w/a.c"))
+			for _, b := range before {
+				if b["method"] == "window/showMessage" {
+					gaveUp = b
+				}
+			}
+			if _, ok := m["result"]; ok || gaveUp != nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	refused, _ := e.await2(999, hover(999, "file:///w/a.c"))
+
+	// Assert
+	if gaveUp == nil {
+		t.Fatal("the editor was not told")
+	}
+	if refused["error"] == nil {
+		t.Fatalf("a request after giving up got %v", refused)
+	}
+}
+
+func TestServe_ExitEndsClangdAndServe(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+
+	// Act
+	e.await2(2, `{"jsonrpc":"2.0","id":2,"method":"shutdown"}`)
+	e.send(`{"jsonrpc":"2.0","method":"exit"}`)
+
+	// Assert
+	select {
+	case err := <-e.served:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return after exit")
+	}
+}
+
+func TestServe_TheEditorLeaving(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+
+	// Act
+	_ = e.input.Close()
+
+	// Assert
+	select {
+	case <-e.served:
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return when the editor left")
+	}
+}
+
+func TestServe_RefusesWhenClangdCannotStart(t *testing.T) {
+	// Arrange
+	var out bytes.Buffer
+	broken := func() (*exec.Cmd, error) { return exec.Command("/no/such/clangd"), nil }
+
+	// Act
+	err := serve(bufio.NewReader(strings.NewReader("")), frame.NewWriter(&out), []byte(initialize), options{launch: broken, log: io.Discard})
+
+	// Assert
+	body, rerr := frame.Read(bufio.NewReader(&out))
+	if err == nil || rerr != nil || !strings.Contains(string(body), "-32002") {
+		t.Fatalf("err %v, answer %s", err, body)
+	}
+}

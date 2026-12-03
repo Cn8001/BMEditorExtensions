@@ -1,0 +1,432 @@
+package lsp
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os/exec"
+	"strconv"
+	"sync"
+	"time"
+
+	"bmeditor-c/internal/frame"
+)
+
+// RestartMethod is the request the frontend sends (api.lsp.request) after
+// a change clangd reads only at its start: its settings, the configuration
+// whose database it reads.
+const RestartMethod = "bmeditor/restart"
+
+const (
+	contentModified = -32801 // LSP: the answer would be out of date; the editor drops it
+	requestFailed   = -32803
+	crashLimit      = 3 // restarts after a crash within crashWindow
+	crashWindow     = 3 * time.Minute
+)
+
+type options struct {
+	launch func() (*exec.Cmd, error)
+	log    io.Writer // the extension's stderr: Output in the editor
+	// inactive asks clangd for the inactive preprocessor regions.
+	inactive bool
+}
+
+// message is any JSON-RPC message, read as far as routing needs.
+type message struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+func parse(body []byte) message {
+	var m message
+	_ = json.Unmarshal(body, &m)
+	if bytes.Equal(m.ID, []byte("null")) {
+		m.ID = nil
+	}
+	return m
+}
+
+// clangd is one clangd process.
+type clangd struct {
+	cmd *exec.Cmd
+	to  *frame.Writer
+	in  io.Closer
+	gen int
+	// exited is closed once the process has ended.
+	exited chan struct{}
+}
+
+// relay sits between the editor and clangd. Its one lock orders everything
+// that routes a message, so a restart sees a consistent state.
+type relay struct {
+	out *frame.Writer
+	o   options
+
+	mu       sync.Mutex
+	clangd   *clangd
+	gen      int
+	init     []byte // the initialize request, rewritten
+	inited   []byte // the editor's initialized notification
+	docs     docs
+	pending  map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
+	asks     map[string]bool            // clangd's requests the editor owes an answer
+	ready    bool                       // the clangd of this generation is initialized
+	queue    [][]byte                   // the editor's messages held until it is
+	shutdown bool                       // the editor asked clangd to shut down
+	crashes  []time.Time
+	dead     bool          // clangd stopped too often: requests are refused
+	done     chan struct{} // closed when serve returns
+	closed   bool
+}
+
+func key(id json.RawMessage) string { return string(id) }
+
+// serve relays until the editor's input ends or clangd exits after the
+// editor's exit. first is the editor's initialize request.
+func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, done: make(chan struct{})}
+	r.init = rewrite(first, o.inactive)
+	if m := parse(first); m.ID != nil {
+		r.pending[key(m.ID)] = m.ID
+	}
+	r.gen = 1
+	c, err := r.start(1)
+	if err != nil {
+		_ = refuse(out, first, fmt.Sprintf("Cannot start clangd: %v", err))
+		return err
+	}
+	r.clangd, r.ready = c, true
+	if err := c.to.Write(r.init); err != nil {
+		return err
+	}
+	go func() {
+		for {
+			body, err := frame.Read(in)
+			if err != nil {
+				break
+			}
+			r.fromEditor(body)
+		}
+		r.finish()
+	}()
+	<-r.done
+	return nil
+}
+
+// start runs clangd of generation gen, and reads what it says.
+func (r *relay) start(gen int) (*clangd, error) {
+	cmd, err := r.o.launch()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stderr = r.o.log
+	hide(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	c := &clangd{cmd: cmd, to: frame.NewWriter(stdin), in: stdin, gen: gen, exited: make(chan struct{})}
+	go func() {
+		br := bufio.NewReaderSize(stdout, 64<<10)
+		for {
+			body, err := frame.Read(br)
+			if err != nil {
+				break
+			}
+			r.fromClangd(c, body)
+		}
+		_ = cmd.Wait()
+		close(c.exited)
+		r.ended(c)
+	}()
+	return c, nil
+}
+
+// fromEditor routes one message of the editor's.
+func (r *relay) fromEditor(body []byte) {
+	m := parse(body)
+	if m.Method == RestartMethod && m.ID != nil {
+		r.restart()
+		r.answer(m.ID, nil)
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case m.Method == "" && m.ID != nil: // an answer to clangd
+		if r.asks[key(m.ID)] {
+			delete(r.asks, key(m.ID))
+			r.send(body)
+		}
+		return // an answer to a clangd before a restart: dropped
+	case m.ID != nil: // a request
+		if r.dead {
+			r.fail(m.ID, requestFailed, "clangd stopped: reload the window to start it again")
+			return
+		}
+		if m.Method == "shutdown" {
+			r.shutdown = true
+		}
+		r.pending[key(m.ID)] = m.ID
+	default: // a notification
+		if r.docs.track(m.Method, m.Params) && !r.ready {
+			return // the replay after the restart sends the documents as they are
+		}
+		if m.Method == "initialized" {
+			r.inited = body
+		}
+		if m.Method == "exit" {
+			r.shutdown = true
+			go r.reap(r.clangd)
+		}
+	}
+	if !r.ready {
+		r.queue = append(r.queue, body)
+		return
+	}
+	r.send(body)
+}
+
+// send writes to the current clangd; the lock is held.
+func (r *relay) send(body []byte) {
+	if r.clangd != nil {
+		_ = r.clangd.to.Write(body)
+	}
+}
+
+// fromClangd routes one message of c's.
+func (r *relay) fromClangd(c *clangd, body []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c.gen != r.gen {
+		return // a clangd before a restart
+	}
+	m := parse(body)
+	switch {
+	case m.Method == "" && m.ID != nil:
+		if c.gen > 1 && key(m.ID) == key(restartID(c.gen)) {
+			r.replay()
+			return
+		}
+		delete(r.pending, key(m.ID))
+	case m.ID != nil:
+		r.asks[key(m.ID)] = true
+	case m.Method == "window/logMessage":
+		var p struct {
+			Type    int    `json:"type"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(m.Params, &p) == nil && p.Type == 1 {
+			fmt.Fprintln(r.o.log, "clangd:", p.Message)
+		}
+	}
+	_ = r.out.Write(body)
+}
+
+// replay opens the editor's documents in a restarted clangd, then sends
+// what the editor sent meanwhile; the lock is held.
+func (r *relay) replay() {
+	if r.inited != nil {
+		r.send(r.inited)
+	} else {
+		r.send([]byte(`{"jsonrpc":"2.0","method":"initialized","params":{}}`))
+	}
+	for uri, d := range r.docs {
+		open, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{
+			"textDocument": map[string]any{"uri": uri, "languageId": d.Language, "version": d.Version, "text": d.Text},
+		}})
+		r.send(open)
+	}
+	for _, body := range r.queue {
+		r.send(body)
+	}
+	r.queue, r.ready = nil, true
+}
+
+func restartID(gen int) json.RawMessage {
+	return json.RawMessage(strconv.Quote("bmeditor-restart-" + strconv.Itoa(gen)))
+}
+
+// restart replaces clangd with a new one: the requests the old one owed
+// are answered with an error, so none is left waiting.
+func (r *relay) restart() {
+	r.mu.Lock()
+	old := r.clangd
+	for _, id := range r.pending {
+		r.fail(id, contentModified, "clangd restarted")
+	}
+	r.pending, r.asks, r.queue = map[string]json.RawMessage{}, map[string]bool{}, nil
+	r.gen++
+	gen := r.gen
+	r.ready, r.clangd, r.dead = false, nil, false
+	r.mu.Unlock()
+	if old != nil {
+		_ = old.in.Close()
+		_ = old.cmd.Process.Kill()
+	}
+	c, err := r.start(gen)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if gen != r.gen {
+		if c != nil {
+			_ = c.cmd.Process.Kill() // restarted again meanwhile
+		}
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(r.o.log, "clangd: restart:", err)
+		r.die("clangd could not start again: " + err.Error())
+		return
+	}
+	r.clangd = c
+	init := map[string]json.RawMessage{}
+	_ = json.Unmarshal(r.init, &init)
+	init["id"] = restartID(gen)
+	body, _ := json.Marshal(init)
+	_ = c.to.Write(body)
+}
+
+// ended is c's exit: the end after the editor's exit, else a crash, which
+// starts clangd again unless it keeps crashing.
+func (r *relay) ended(c *clangd) {
+	r.mu.Lock()
+	if c.gen != r.gen {
+		r.mu.Unlock()
+		return
+	}
+	if r.shutdown {
+		r.mu.Unlock()
+		r.finish()
+		return
+	}
+	if r.inited == nil {
+		// It stopped before the editor was set up: starting it again would
+		// stop it again.
+		r.die("clangd stopped while starting; see Output for why.")
+		r.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	recent := r.crashes[:0]
+	for _, t := range r.crashes {
+		if now.Sub(t) < crashWindow {
+			recent = append(recent, t)
+		}
+	}
+	r.crashes = append(recent, now)
+	if len(r.crashes) > crashLimit {
+		r.die("clangd stopped " + strconv.Itoa(len(r.crashes)) + " times in a few minutes; see Output for why. Reload the window to start it again.")
+		r.mu.Unlock()
+		return
+	}
+	r.mu.Unlock()
+	fmt.Fprintln(r.o.log, "clangd: it stopped; starting it again")
+	r.restart()
+}
+
+// die gives up on clangd: what it owed fails, the editor is told; the lock
+// is held.
+func (r *relay) die(why string) {
+	r.dead, r.ready = true, true
+	for _, id := range r.pending {
+		r.fail(id, requestFailed, why)
+	}
+	r.pending, r.queue = map[string]json.RawMessage{}, nil
+	show, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "window/showMessage", "params": map[string]any{"type": 1, "message": why}})
+	_ = r.out.Write(show)
+}
+
+// reap kills a clangd that has not exited soon after the editor's exit.
+func (r *relay) reap(c *clangd) {
+	if c == nil {
+		r.finish()
+		return
+	}
+	kill(c, 2*time.Second)
+}
+
+// kill kills c unless it ends within grace.
+func kill(c *clangd, grace time.Duration) {
+	select {
+	case <-c.exited:
+	case <-time.After(grace):
+		_ = c.cmd.Process.Kill()
+	}
+}
+
+// finish ends serve: the editor has gone, or clangd exited after its exit.
+func (r *relay) finish() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	r.closed, r.shutdown = true, true
+	if c := r.clangd; c != nil {
+		_ = c.in.Close()
+		go kill(c, 2*time.Second)
+	}
+	close(r.done)
+}
+
+func (r *relay) answer(id json.RawMessage, result any) {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+	_ = r.out.Write(body)
+}
+
+func (r *relay) fail(id json.RawMessage, code int, msg string) {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": msg}})
+	_ = r.out.Write(body)
+}
+
+// rewrite adds what the editor's initialize does not ask for itself: the
+// inactive regions of clangd's extension to the protocol.
+func rewrite(body []byte, inactive bool) []byte {
+	if !inactive {
+		return body
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var m map[string]any
+	if dec.Decode(&m) != nil {
+		return body
+	}
+	params := object(m, "params")
+	caps := object(params, "capabilities")
+	td := object(caps, "textDocument")
+	td["inactiveRegionsCapabilities"] = map[string]any{"inactiveRegions": true}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+func object(m map[string]any, name string) map[string]any {
+	if o, ok := m[name].(map[string]any); ok {
+		return o
+	}
+	o := map[string]any{}
+	m[name] = o
+	return o
+}
+
+// refuse answers the first request with an error the editor shows.
+func refuse(out *frame.Writer, first []byte, message string) error {
+	m := parse(first)
+	if m.ID == nil {
+		return nil
+	}
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32002, "message": message}})
+	return out.Write(body)
+}
