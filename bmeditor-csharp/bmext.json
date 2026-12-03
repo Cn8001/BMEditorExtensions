@@ -1,7 +1,7 @@
 {
   "name": "csharp",
   "displayName": "bmeditor-csharp",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "C# for Unity and UPM packages: a Solution Explorer, the assembly graph, an Inspector for .asmdef and package.json, Unity's compile errors in Problems, .meta and GUID tools, script templates and Unity message completion, with csharp-ls.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.5" },
@@ -98,6 +98,11 @@
       "text": "A .csproj and a Program.cs; a folder with a .sln or .csproj opens as this kind too.",
       "icon": "icon.svg",
       "folder": "ConsoleApp",
+      "detectIf": [
+        { "glob": "*.sln", "contains": "FAE04EC0-301F-11D3-BF4B-00C04F79EFBC" },
+        { "glob": "*.sln", "contains": "9A19103F-16F7-4668-BE54-9A1E7A4F7556" },
+        { "glob": "*.slnx", "contains": ".csproj" }
+      ],
       "detect": ["*.sln", "*.slnx", "*.csproj"],
       "template": "templates/console",
       "open": ["Program.cs"]

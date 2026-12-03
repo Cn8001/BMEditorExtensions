@@ -110,6 +110,35 @@ func TestGlobRegexp(t *testing.T) {
 	}
 }
 
+func TestCandidates_LeaveOutSolutionsOfOtherLanguages(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	files := map[string]string{
+		"Cpp.sln":    "Project(\"{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}\") = \"Game\", \"Game\\Game.vcxproj\", \"{1}\"\r\nEndProject\r\n",
+		"Mixed.sln":  "Project(\"{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}\") = \"Game\", \"Game.vcxproj\", \"{1}\"\r\nEndProject\r\nProject(\"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}\") = \"Tools\", \"Tools\\Tools.csproj\", \"{2}\"\r\nEndProject\r\n",
+		"New.sln":    "Microsoft Visual Studio Solution File, Format Version 12.00\r\nGlobal\r\nEndGlobal\r\n",
+		"Cpp.slnx":   `<Solution><Project Path="Game/Game.vcxproj" /></Solution>`,
+		"Tools.slnx": `<Solution><Project Path="Tools/Tools.csproj" /></Solution>`,
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	got := []string{}
+	for _, c := range Candidates(root, "") {
+		got = append(got, filepath.Base(c))
+	}
+
+	// Assert
+	want := []string{"Mixed.sln", "New.sln", "Tools.slnx"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("candidates = %v, want %v", got, want)
+	}
+}
+
 func TestCandidates_PutTheProjectsChoiceFirst(t *testing.T) {
 	root := t.TempDir()
 	for _, f := range []string{"B.sln", filepath.Base(root) + ".sln", "Tool.csproj", "Sub/Other.sln"} {

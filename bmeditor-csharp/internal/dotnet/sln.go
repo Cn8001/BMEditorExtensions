@@ -5,9 +5,11 @@ package dotnet
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -240,6 +242,21 @@ func Find(dir string) []string {
 	return out
 }
 
+// holdsCSharp says whether a solution is C#'s: it names a .csproj, or no
+// project yet (dotnet new sln). One of C++ projects alone is not. One it
+// cannot read is given the benefit of the doubt.
+func holdsCSharp(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	head, _ := io.ReadAll(io.LimitReader(f, 4<<20))
+	text := bytes.ToLower(head)
+	projects := bytes.Contains(text, []byte("project(")) || bytes.Contains(text, []byte("<project "))
+	return !projects || bytes.Contains(text, []byte(".csproj"))
+}
+
 func named(path, dir string) bool {
 	return strings.EqualFold(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), filepath.Base(dir))
 }
@@ -266,7 +283,10 @@ func Candidates(root, preferred string) []string {
 		}
 	}
 	for _, p := range Find(root) {
-		add(p)
+		// A solution of C++ projects alone is the C/C++ extension's.
+		if holdsCSharp(p) {
+			add(p)
+		}
 	}
 	projects, _ := filepath.Glob(filepath.Join(root, "*.csproj"))
 	sort.Strings(projects)

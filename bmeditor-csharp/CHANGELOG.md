@@ -4,6 +4,14 @@ Each version of the C# extension, newest first. The section of a version
 becomes the notes of its release, and a version is published only when it
 has a section here.
 
+## 0.1.8
+
+- A Visual Studio solution of C++ projects alone is left to the C/C++
+  extension: C# no longer shows its Solution Explorer and toolbar for it.
+  A solution with no project yet still opens as C#.
+- From BMEditor 0.2.0, a .sln with C# projects opens as C# even when
+  another extension also claims .sln files.
+
 ## 0.1.7
 
 - C#: Run, C#: Build, C#: Test and C#: Stop in the command palette run
