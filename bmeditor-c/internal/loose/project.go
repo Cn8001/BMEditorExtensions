@@ -1,11 +1,9 @@
 package loose
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,43 +26,10 @@ type Config struct {
 	Output       string   `json:"output"`
 }
 
-type Entry struct {
-	Name  string  `json:"name"`
-	Path  string  `json:"path"`
-	Dir   bool    `json:"dir"`
-	Files []Entry `json:"files,omitempty"`
-}
-
-type Workspace struct {
-	Name      string        `json:"name"`
-	Root      string        `json:"root"`
-	Config    Config        `json:"config"`
-	Toolchain ToolchainInfo `json:"toolchain"`
-	Entries   []Entry       `json:"entries"`
-}
-
-type ToolchainInfo struct {
-	Executable  string   `json:"executable"`
-	IncludeDirs []string `json:"includeDirs"`
-	LibraryDirs []string `json:"libraryDirs"`
-	Error       string   `json:"error,omitempty"`
-}
-
 type Header struct {
 	Label  string `json:"label"`
 	Detail string `json:"detail"`
 	Type   string `json:"type"`
-}
-
-type BuildResult struct {
-	Command string `json:"command"`
-	Output  string `json:"output"`
-}
-
-type RunResult struct {
-	Build   BuildResult `json:"build"`
-	Command string      `json:"command"`
-	Output  string      `json:"output"`
 }
 
 func Defaults() Config {
@@ -126,22 +91,6 @@ func lines(value string) []string {
 	return clean(values)
 }
 
-func Save(root string, cfg Config) error {
-	cfg = normalized(cfg)
-	if err := validate(root, cfg); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	if err := os.WriteFile(filepath.Join(root, configName), data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", configName, err)
-	}
-	return nil
-}
-
 func normalized(cfg Config) Config {
 	defaults := Defaults()
 	if strings.TrimSpace(cfg.Compiler) == "" {
@@ -184,158 +133,6 @@ func validate(root string, cfg Config) error {
 	return nil
 }
 
-func Open(root string) (Workspace, error) {
-	return OpenWithSettings(root, nil)
-}
-
-func OpenWithSettings(root string, settings map[string]string) (Workspace, error) {
-	cfg, err := Load(root)
-	if err != nil {
-		return Workspace{}, err
-	}
-	cfg = ApplySettings(cfg, settings)
-	if err := validate(root, cfg); err != nil {
-		return Workspace{}, err
-	}
-	entries, err := tree(root)
-	if err != nil {
-		return Workspace{}, err
-	}
-	return Workspace{
-		Name:      filepath.Base(filepath.Clean(root)),
-		Root:      root,
-		Config:    cfg,
-		Toolchain: InspectCompiler(cfg.Compiler),
-		Entries:   entries,
-	}, nil
-}
-
-func tree(root string) ([]Entry, error) {
-	var walk func(string) ([]Entry, error)
-	walk = func(dir string) ([]Entry, error) {
-		items, err := os.ReadDir(dir)
-		if err != nil {
-			return nil, err
-		}
-		entries := make([]Entry, 0, len(items))
-		for _, item := range items {
-			name := item.Name()
-			if item.IsDir() {
-				if ignoredDir(name) {
-					continue
-				}
-				children, err := walk(filepath.Join(dir, name))
-				if err != nil {
-					return nil, err
-				}
-				if len(children) > 0 {
-					rel, _ := filepath.Rel(root, filepath.Join(dir, name))
-					entries = append(entries, Entry{Name: name, Path: filepath.ToSlash(rel), Dir: true, Files: children})
-				}
-				continue
-			}
-			if !projectFile(name) {
-				continue
-			}
-			rel, _ := filepath.Rel(root, filepath.Join(dir, name))
-			entries = append(entries, Entry{Name: name, Path: filepath.ToSlash(rel)})
-		}
-		return entries, nil
-	}
-	return walk(root)
-}
-
-func ignoredDir(name string) bool {
-	switch strings.ToLower(name) {
-	case ".git", ".bmeditor", "build", "dist", "node_modules", "target":
-		return true
-	default:
-		return strings.HasPrefix(name, ".")
-	}
-}
-
-func projectFile(name string) bool {
-	ext := strings.ToLower(filepath.Ext(name))
-	return ext == ".c" || ext == ".h" || ext == ".inc" || name == "Makefile" || name == "CMakeLists.txt" || name == configName
-}
-
-func Sources(root string) ([]string, error) {
-	var sources []string
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() && path != root && ignoredDir(entry.Name()) {
-			return filepath.SkipDir
-		}
-		if !entry.IsDir() && strings.EqualFold(filepath.Ext(path), ".c") {
-			sources = append(sources, path)
-		}
-		return nil
-	})
-	sort.Strings(sources)
-	return sources, err
-}
-
-func Build(ctx context.Context, root string, cfg Config) (BuildResult, error) {
-	cfg = normalized(cfg)
-	if err := validate(root, cfg); err != nil {
-		return BuildResult{}, err
-	}
-	sources, err := Sources(root)
-	if err != nil {
-		return BuildResult{}, fmt.Errorf("scan C sources: %w", err)
-	}
-	if len(sources) == 0 {
-		return BuildResult{}, errors.New("no .c source files found in the project")
-	}
-	output := filepath.Join(root, filepath.FromSlash(cfg.Output))
-	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
-		return BuildResult{}, fmt.Errorf("create build folder: %w", err)
-	}
-
-	args := []string{"-o", output}
-	for _, dir := range cfg.IncludeDirs {
-		args = append(args, "-I", resolve(root, dir))
-	}
-	args = append(args, cfg.CompilerArgs...)
-	args = append(args, sources...)
-	for _, dir := range cfg.LinkDirs {
-		args = append(args, "-L", resolve(root, dir))
-	}
-	args = append(args, cfg.LinkerArgs...)
-	for _, lib := range cfg.Libraries {
-		args = append(args, "-l"+strings.TrimPrefix(lib, "-l"))
-	}
-
-	cmd := exec.CommandContext(ctx, cfg.Compiler, args...)
-	cmd.Dir = root
-	out, runErr := cmd.CombinedOutput()
-	result := BuildResult{Command: strings.Join(append([]string{cfg.Compiler}, args...), " "), Output: string(out)}
-	if runErr != nil {
-		return result, fmt.Errorf("C build failed: %w", runErr)
-	}
-	return result, nil
-}
-
-func Run(ctx context.Context, root string, cfg Config) (RunResult, error) {
-	build, err := Build(ctx, root, cfg)
-	result := RunResult{Build: build}
-	if err != nil {
-		return result, err
-	}
-	executable := filepath.Join(root, filepath.FromSlash(cfg.Output))
-	cmd := exec.CommandContext(ctx, executable)
-	cmd.Dir = root
-	output, runErr := cmd.CombinedOutput()
-	result.Command = executable
-	result.Output = string(output)
-	if runErr != nil {
-		return result, fmt.Errorf("run C program: %w", runErr)
-	}
-	return result, nil
-}
-
 func resolve(root, dir string) string {
 	if filepath.IsAbs(dir) {
 		return filepath.Clean(dir)
@@ -363,19 +160,6 @@ func CompilerIncludes(compiler string) []string {
 	includeCache.Unlock()
 	includes, _, _ := inspectSearchDirs(compiler)
 	return includes
-}
-
-func InspectCompiler(compiler string) ToolchainInfo {
-	path, err := exec.LookPath(compiler)
-	if err != nil {
-		return ToolchainInfo{Executable: compiler, Error: fmt.Sprintf("cannot find compiler %q on PATH", compiler)}
-	}
-	includes, libraries, err := inspectSearchDirs(path)
-	info := ToolchainInfo{Executable: path, IncludeDirs: includes, LibraryDirs: libraries}
-	if err != nil {
-		info.Error = err.Error()
-	}
-	return info
 }
 
 func inspectSearchDirs(compiler string) ([]string, []string, error) {

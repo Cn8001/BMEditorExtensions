@@ -1,10 +1,12 @@
 package loose
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"bmeditor-c/internal/provider"
@@ -97,5 +99,23 @@ func TestDetect_WeakerThanABuildSystem(t *testing.T) {
 	write(t, root, map[string]string{"a.cpp": ""})
 	if (Provider{}).Detect(root) != 10 {
 		t.Fatal("a folder of sources")
+	}
+}
+
+func TestLoad_AnOutputOutsideTheFolderIsRefused(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "main.c"), []byte("int main(void){return 0;}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := settings.Defaults()
+	s.Raw["output"] = "../elsewhere/app"
+
+	// Act
+	_, err := Provider{}.Load(context.Background(), root, provider.Options{Settings: s})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "inside the project") {
+		t.Fatalf("err %v", err)
 	}
 }
