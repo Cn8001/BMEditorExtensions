@@ -76,7 +76,7 @@ export interface Contributions {
   explorerHide?: (entry: { name: string; path: string; isDir: boolean }) => boolean
   // formatOnSave says whether a tab of the extension's languages is
   // formatted through its language server before it is saved (BMEditor
-  // 0.2.0 and later; Shift+Alt+F formats through the server in any case).
+  // 0.1.10 and later; Shift+Alt+F formats through the server in any case).
   formatOnSave?: (tab: Tab) => boolean
 }
 
@@ -189,14 +189,14 @@ export interface ExtensionAPI {
     DropMenu?: Component
   }
   theme: { palette: Record<string, string> }
-  // debug starts a session the extension describes (BMEditor 0.2.0 and
+  // debug starts a session the extension describes (BMEditor 0.1.10 and
   // later). The debugger's prepare is skipped: build first. start answers
   // whether the session started.
   debug?: {
     start(launch: DebugLaunch): Promise<boolean>
     status(): 'idle' | 'starting' | 'running' | 'stopped'
   }
-  // lsp reaches the language server that serves a language (BMEditor 0.2.0
+  // lsp reaches the language server that serves a language (BMEditor 0.1.10
   // and later). request sends one of the server's own requests after the
   // edits it has not seen; on hears its notifications, a copy of each, also
   // ones the editor drops (clangd's textDocument/inactiveRegions).

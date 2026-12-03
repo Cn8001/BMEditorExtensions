@@ -2,7 +2,7 @@
 
 One Go program, `bin/c-host`, and a Vue frontend. The editor starts
 `c-host` twice: as the extension's backend, and with the argument `lsp` as
-the language server of both C and C++ (one process; BMEditor 0.2.0 shares a
+the language server of both C and C++ (one process; BMEditor 0.1.10 shares a
 server between languages that name the same command).
 
 ```

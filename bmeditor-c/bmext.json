@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "description": "C and C++ for BMEditor as Visual Studio and Rider have them: clangd IntelliSense, a Solution Explorer for Visual Studio solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
-  "engines": { "bmeditor": ">=0.2.0" },
+  "engines": { "bmeditor": ">=0.1.10" },
   "frontend": { "script": "frontend/index.js", "style": "frontend/style.css" },
   "backend": { "command": "bin/c-host" },
   "build": { "command": ["make", "dist"], "output": "dist" },

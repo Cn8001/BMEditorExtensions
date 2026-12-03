@@ -9,7 +9,7 @@ has a section here.
 - A Visual Studio solution of C++ projects alone is left to the C/C++
   extension: C# no longer shows its Solution Explorer and toolbar for it.
   A solution with no project yet still opens as C#.
-- From BMEditor 0.2.0, a .sln with C# projects opens as C# even when
+- From BMEditor 0.1.10, a .sln with C# projects opens as C# even when
   another extension also claims .sln files.
 
 ## 0.1.7

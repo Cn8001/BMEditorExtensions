@@ -146,7 +146,7 @@ type ProjectKind struct {
 	// DetectIf are rules that look inside a file. They are tried, for every
 	// kind, before any kind's Detect, so a .sln of C++ projects is told from
 	// one of C# projects whichever extension sorts first. An editor older
-	// than 0.2.0 ignores them and uses Detect alone.
+	// than 0.1.10 ignores them and uses Detect alone.
 	DetectIf []DetectRule `json:"detectIf,omitempty"`
 	// Template is a folder in the extension copied into a new project.
 	// A file's text may hold {{name}}, the project's name.

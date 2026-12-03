@@ -19,7 +19,7 @@
   read as C. `.inc`, `.hpp`, `.inl` and the other C++ files are C++.
 - The compilation database is no longer written into the project, nor is
   `.bmeditor-c.json` into a folder that has no loose sources.
-- Needs BMEditor 0.2.0.
+- Needs BMEditor 0.1.10.
 
 ## 0.1.1
 

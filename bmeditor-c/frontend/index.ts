@@ -45,7 +45,7 @@ function samePath(a: string, b: string): boolean {
 // switchSourceHeader opens the header of a source, or the source of a
 // header: Rider's and Visual Studio's Alt+O, from clangd.
 export async function switchSourceHeader(tab: Tab) {
-  if (!api.lsp) return api.ui.toast('error', 'Switching header and source needs BMEditor 0.2.0 or later.')
+  if (!api.lsp) return api.ui.toast('error', 'Switching header and source needs BMEditor 0.1.10 or later.')
   try {
     const uri = await api.lsp.request<string | null>(tab.language, 'textDocument/switchSourceHeader', { uri: fileUri(tab.path) })
     if (!uri) return api.ui.toast('info', `No ${/\.(h|hh|hpp|hxx|h\+\+|inl)$/i.test(tab.path) ? 'source' : 'header'} found for ${tab.name}.`)

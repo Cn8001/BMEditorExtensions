@@ -8,17 +8,17 @@ is released only when it has one.
 ## 0.3.0
 
 - `detectIf` on a project kind: rules that look inside a top-level file,
-  `{ "glob": "*.sln", "contains": "<GUID>" }`. BMEditor 0.2.0 tries them for
+  `{ "glob": "*.sln", "contains": "<GUID>" }`. BMEditor 0.1.10 tries them for
   every kind before any kind's `detect`, so a C++ solution and a C# one go
   to the right extension. An older editor ignores them.
 - `api.debug.start` starts a debug session from launch arguments the
   extension computes, after it has built the program; `api.debug.status`
-  follows it. Needs BMEditor 0.2.0.
+  follows it. Needs BMEditor 0.1.10.
 - `api.lsp.request` and `api.lsp.on` reach the language server of a
   language: requests of the server's own and notifications the editor does
-  not use. Needs BMEditor 0.2.0.
+  not use. Needs BMEditor 0.1.10.
 - `formatOnSave` in `register`: format a tab through its language server
-  before it is saved. From BMEditor 0.2.0, Shift+Alt+F formats any language
+  before it is saved. From BMEditor 0.1.10, Shift+Alt+F formats any language
   whose server formats, and languages of one extension that name the same
   server share one process.
 

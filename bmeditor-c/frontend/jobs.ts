@@ -112,7 +112,7 @@ export async function stop() {
 // on it with the backend's launch: Visual Studio's F5.
 export async function debug(target = '') {
   if (!api.debug) {
-    api.ui.toast('error', 'Debugging a project needs BMEditor 0.2.0 or later.')
+    api.ui.toast('error', 'Debugging a project needs BMEditor 0.1.10 or later.')
     return
   }
   if (store.job || store.debugging) return
