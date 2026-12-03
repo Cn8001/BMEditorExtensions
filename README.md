@@ -9,7 +9,7 @@ desktop code editor. BMEditor can be downloaded from its
 | Extension | Description | Install URL |
 |---|---|---|
 | [bmeditor-asm-x86-64](bmeditor-asm-x86-64) | NASM x86-64 and GAS highlighting with bundled asm-lsp; no project or build system | `https://github.com/Cn8001/BMEditorExtensions/releases/download/bmeditor-asm-x86-64/latest/bmeditor-asm-x86-64.zip` |
-| [bmeditor-c](bmeditor-c) | C and header highlighting, clangd, include-path completion, configurable C toolchains, builds and GDB debugging | `https://github.com/Cn8001/BMEditorExtensions/releases/download/c/latest/c.zip` |
+| [bmeditor-c](bmeditor-c) | C/C++ as Visual Studio and Rider have it: one clangd for both, a Solution Explorer for .sln/.vcxproj, CMake presets and Makefile projects, configurations, Build, Run and Debug with GDB or LLDB | `https://github.com/Cn8001/BMEditorExtensions/releases/download/c/latest/c.zip` |
 | [bmeditor-web](bmeditor-web) | JavaScript, TypeScript, CSS, SCSS, Less, HTML, Svelte, Vue and SVG, each with its language server, and an image viewer panel | `https://github.com/Cn8001/BMEditorExtensions/releases/download/web/latest/web.zip` |
 | [bmeditor-vim](bmeditor-vim) | Vim key bindings in every editor tab | `https://github.com/Cn8001/BMEditorExtensions/releases/download/vim/latest/vim.zip` |
 | [bmeditor-csharp](bmeditor-csharp) | C# for Unity and UPM packages: language server, Solution Explorer, assembly graph, Inspector for .asmdef and package.json, Unity compile errors, .meta and GUID tools | `https://github.com/Cn8001/BMEditorExtensions/releases/download/csharp/latest/csharp.zip` |
