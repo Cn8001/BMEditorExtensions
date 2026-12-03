@@ -74,6 +74,19 @@ export interface Contributions {
   // explorerHide leaves a file or folder out of the Explorer (BMEditor 0.1.5
   // and later): one the project's tools generate, which nobody edits.
   explorerHide?: (entry: { name: string; path: string; isDir: boolean }) => boolean
+  // formatOnSave says whether a tab of the extension's languages is
+  // formatted through its language server before it is saved (BMEditor
+  // 0.2.0 and later; Shift+Alt+F formats through the server in any case).
+  formatOnSave?: (tab: Tab) => boolean
+}
+
+// DebugLaunch is a debug session the extension sets up from its own project
+// model, such as a solution's configuration and startup project.
+export interface DebugLaunch {
+  adapter: string // a debugger the manifest declares, by its id
+  request?: 'launch' | 'attach' // launch by default
+  args: Record<string, unknown> // the launch or attach request's arguments, as the adapter takes them
+  title?: string // names the session; the program's name by default
 }
 
 type Text = string | (() => string) // a getter follows the extension's state
@@ -176,4 +189,19 @@ export interface ExtensionAPI {
     DropMenu?: Component
   }
   theme: { palette: Record<string, string> }
+  // debug starts a session the extension describes (BMEditor 0.2.0 and
+  // later). The debugger's prepare is skipped: build first. start answers
+  // whether the session started.
+  debug?: {
+    start(launch: DebugLaunch): Promise<boolean>
+    status(): 'idle' | 'starting' | 'running' | 'stopped'
+  }
+  // lsp reaches the language server that serves a language (BMEditor 0.2.0
+  // and later). request sends one of the server's own requests after the
+  // edits it has not seen; on hears its notifications, a copy of each, also
+  // ones the editor drops (clangd's textDocument/inactiveRegions).
+  lsp?: {
+    request<T = unknown>(language: string, method: string, params?: unknown): Promise<T>
+    on(language: string, method: string, fn: (params: any) => void): () => void
+  }
 }
