@@ -93,6 +93,7 @@ type editor struct {
 	msgs   chan map[string]any
 	served chan error
 	log    *syncBuffer
+	held   []map[string]any // notifications waitFor passed over
 }
 
 type syncBuffer struct {

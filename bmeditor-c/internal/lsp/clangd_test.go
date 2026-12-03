@@ -71,9 +71,27 @@ func session(t *testing.T, fixture string, files map[string]string) (*editor, st
 	return e, root
 }
 
-// waitFor reads up to a notification of method about file.
+// waitFor reads up to a notification of method about file. The others it
+// reads are kept for a later waitFor: clangd sends them in no fixed order.
 func (e *editor) waitFor(method, file string) map[string]any {
 	e.t.Helper()
+	about := func(m map[string]any) map[string]any {
+		if m["method"] != method {
+			return nil
+		}
+		params, _ := m["params"].(map[string]any)
+		doc, _ := params["textDocument"].(map[string]any)
+		if params["uri"] == uri(file) || (doc != nil && doc["uri"] == uri(file)) {
+			return params
+		}
+		return nil
+	}
+	for i, m := range e.held {
+		if params := about(m); params != nil {
+			e.held = append(e.held[:i], e.held[i+1:]...)
+			return params
+		}
+	}
 	deadline := time.After(60 * time.Second)
 	for {
 		select {
@@ -81,13 +99,11 @@ func (e *editor) waitFor(method, file string) map[string]any {
 			if !ok {
 				e.t.Fatalf("the relay closed waiting for %s; log:\n%s", method, e.log.String())
 			}
-			if m["method"] != method {
-				continue
-			}
-			params, _ := m["params"].(map[string]any)
-			doc, _ := params["textDocument"].(map[string]any)
-			if params["uri"] == uri(file) || (doc != nil && doc["uri"] == uri(file)) {
+			if params := about(m); params != nil {
 				return params
+			}
+			if _, ok := m["method"]; ok {
+				e.held = append(e.held, m)
 			}
 		case <-deadline:
 			e.t.Fatalf("no %s for %s; log:\n%s", method, file, e.log.String())
@@ -159,7 +175,9 @@ func TestClangd_ASolutionsSourceEndToEnd(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(hover["result"]), "Player") {
 		t.Errorf("hover %v", hover["result"])
 	}
-	if !strings.Contains(fmt.Sprint(definition["result"]), "player.h") {
+	// F12 on a member goes to its body in player.cpp once the background
+	// index has it, to its declaration in player.h before.
+	if d := fmt.Sprint(definition["result"]); !strings.Contains(d, "player.cpp") && !strings.Contains(d, "player.h") {
 		t.Errorf("definition %v", definition["result"])
 	}
 	if !strings.HasSuffix(fmt.Sprint(other["result"]), "player.h") {

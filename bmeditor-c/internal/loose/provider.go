@@ -74,8 +74,11 @@ func (Provider) Commands(_ context.Context, ws *model.Workspace, _ provider.Opti
 		for _, d := range cfg.IncludeDirs {
 			u.Includes = append(u.Includes, resolve(ws.Root, d))
 		}
-		if !cfg.Freestanding {
-			u.System = CompilerIncludes(cfg.Compiler)
+		// The compiler's own folders are clangd's to ask it for
+		// (--query-driver), per language: given here as C's they came
+		// before C++'s library, and <cstdlib> found no <stdlib.h>.
+		if cfg.Freestanding {
+			u.Extra = append([]string{"-ffreestanding", "-nostdlibinc"}, u.Extra...)
 		}
 		return u
 	}

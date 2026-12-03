@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"bmeditor-c/internal/compdb"
 	"bmeditor-c/internal/model"
 	"bmeditor-c/internal/provider"
 	"bmeditor-c/internal/settings"
@@ -186,6 +187,9 @@ func TestProvider_CommandsMatchTheGoldenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	host := compdb.Host
+	compdb.Host = func(l model.Lang) string { return map[bool]string{true: "clang", false: "clang++"}[l == model.C] }
+	t.Cleanup(func() { compdb.Host = host })
 
 	// Act
 	cmds, err := Provider{}.Commands(t.Context(), ws, provider.Options{})

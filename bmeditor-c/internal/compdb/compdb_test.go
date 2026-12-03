@@ -2,8 +2,10 @@ package compdb
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"bmeditor-c/internal/model"
@@ -18,9 +20,23 @@ func TestRender_GNU(t *testing.T) {
 	got := Render(u, GNU, "").Arguments
 
 	// Assert
-	want := []string{"clang++", "-x", "c++", "-std=c++2c", "-D_DEBUG", "-DUNICODE=1", "-I/w/include", "-isystem", "/sdk/include", "-include", "/w/pch.h", "-Wall", "-c", "/w/src/main.cpp"}
+	want := []string{Host(model.Cpp), "-x", "c++", "-std=c++2c", "-D_DEBUG", "-DUNICODE=1", "-I/w/include", "-isystem", "/sdk/include", "-include", "/w/pch.h", "-Wall", "-c", "/w/src/main.cpp"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestHost_IsGCCWhereThereIsOne(t *testing.T) {
+	_, gpp := exec.LookPath("g++")
+	_, gcc := exec.LookPath("gcc")
+	cpp, c := Host(model.Cpp), Host(model.C)
+	switch {
+	case runtime.GOOS == "windows":
+		if cpp != "clang++" || c != "clang" {
+			t.Fatalf("on Windows %q %q", cpp, c)
+		}
+	case (gpp == nil) != (cpp == "g++") || (gcc == nil) != (c == "gcc"):
+		t.Fatalf("g++ found: %v, gcc found: %v; host %q %q", gpp == nil, gcc == nil, cpp, c)
 	}
 }
 

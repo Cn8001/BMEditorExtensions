@@ -119,3 +119,26 @@ func TestLoad_AnOutputOutsideTheFolderIsRefused(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// A C++ source gets no C include folders: clangd asks the compiler for
+// C++'s, in their order (<cstdlib> includes the next <stdlib.h>).
+func TestCommands_LeaveTheCompilersFoldersToClangd(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "main.cpp"), []byte("int main() {}\n"), 0o644)
+	ws, err := Provider{}.Load(t.Context(), root, provider.Options{Settings: settings.Defaults()})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	cmds, err := Provider{}.Commands(t.Context(), ws, provider.Options{})
+
+	// Assert
+	if err != nil || len(cmds) != 1 {
+		t.Fatalf("%v %v", cmds, err)
+	}
+	if slices.Contains(cmds[0].Arguments, "-isystem") {
+		t.Fatalf("system folders given by hand: %q", cmds[0].Arguments)
+	}
+}

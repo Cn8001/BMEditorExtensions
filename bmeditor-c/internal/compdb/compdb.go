@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"bmeditor-c/internal/model"
@@ -37,12 +39,27 @@ func Render(u model.Unit, style Style, compiler string) model.Command {
 	return model.Command{Directory: u.Dir, File: u.File, Arguments: gnu(u, compiler)}
 }
 
+// Host is the compiler of a GNU unit that names none. Away from Windows
+// it is gcc where there is one: clangd asks it (--query-driver) where its
+// C++ library is. clang's own guess takes the newest GCC folder, which on
+// Ubuntu is often one without C++ headers (libgcc-14 without
+// libstdc++-14-dev), and then <string> is not found.
+var Host = func(lang model.Lang) string {
+	gcc, clang := "g++", "clang++"
+	if lang == model.C {
+		gcc, clang = "gcc", "clang"
+	}
+	if runtime.GOOS != "windows" {
+		if _, err := exec.LookPath(gcc); err == nil {
+			return gcc
+		}
+	}
+	return clang
+}
+
 func gnu(u model.Unit, compiler string) []string {
 	if compiler == "" {
-		compiler = "clang++"
-		if u.Lang == model.C {
-			compiler = "clang"
-		}
+		compiler = Host(u.Lang)
 	}
 	lang := string(u.Lang)
 	if u.Header {
