@@ -17,6 +17,22 @@
   in the top bar; compiler errors go to Problems.
 - `.h` files are C++, as clangd reads them; in a folder of C alone they are
   read as C. `.inc`, `.hpp`, `.inl` and the other C++ files are C++.
+- clangd installs itself: with none on the machine, LLVM's release is
+  downloaded the first time a C or C++ file opens, its checksum checked,
+  while the editor carries on.
+- clangd answers the editor at once, also when the compilation database is
+  still being written (a large solution, `make -n`), and then starts again
+  on it: the editor no longer gives up with "request timed out".
+- C++ files have a C++ icon of their own, pink, in the editor's Explorer and
+  the Solution Explorer.
+- A folder with any C++ in it (a C++ source, `CXXFLAGS` in its Makefile)
+  opens as a C++ project; one of C alone stays a C project.
+- A folder of sources no longer gives clangd the C compiler's include
+  folders by hand: clangd asks the compiler, so `<string>` and `<cstdlib>`
+  are found. Where no compiler is named, gcc comes before clang outside
+  Windows, as clang picks a GCC folder without C++ headers on Ubuntu.
+- The Solution Explorer opens by itself in a C or C++ project; a C# project
+  keeps its own.
 - The compilation database is no longer written into the project, nor is
   `.bmeditor-c.json` into a folder that has no loose sources.
 - Needs BMEditor 0.1.10.

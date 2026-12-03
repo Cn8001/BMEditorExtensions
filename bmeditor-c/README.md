@@ -37,10 +37,13 @@ project, and so are the configuration and startup project you pick.
 
 ## Setting up
 
-Install clangd (LLVM): the Problems and IntelliSense come from it. Then what
-your project builds with:
+IntelliSense and the Problems come from clangd (LLVM). When the machine has
+none, the extension installs LLVM's own build of it the first time a C or
+C++ file opens (Windows, macOS, and Linux on x86-64; about 30 to 120 MB),
+and the status bar shows the download. A clangd you install yourself, or
+name in Settings, comes first. Then install what your project builds with:
 
-- Linux: `sudo apt install clangd gdb make gcc g++ cmake ninja-build`.
+- Linux: `sudo apt install gdb make gcc g++ cmake ninja-build`.
 - macOS: `brew install llvm cmake`, and Xcode's command line tools.
 - Windows: Visual Studio's C++ workload, which has MSBuild, CMake and
   clangd (C++ Clang tools); or LLVM and CMake on their own.

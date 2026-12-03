@@ -76,7 +76,16 @@ The frontend needs nothing: it shows any workspace the backend answers.
   flags (and `--query-driver` for the database's compilers), keeps the open
   documents, and on `bmeditor/restart` or a crash starts clangd again:
   requests in flight get an error answer, never silence, and the documents
-  are opened again in the new clangd.
+  are opened again in the new clangd. It answers the editor's initialize
+  at once (the editor waits ten seconds and never asks again): the
+  compilation database, when the backend has not written it yet, is
+  written beside clangd's start, and clangd starts again on it.
+- `internal/clangd` installs LLVM's clangd release when the machine has
+  none, its version and checksums fixed in the code. Meanwhile the `lsp`
+  mode answers initialize with that clangd's capabilities
+  (`installing.json`), requests as out of date, and `$/progress`; then it
+  starts clangd as after a restart and tells the frontend
+  (`bmeditor/clangdInstalled`).
 - `cmd/c-host` is the backend's methods (`workspace`, `setConfiguration`,
   `setStartup`, `regenerate`, `build`, `rebuild`, `clean`, `configure`,
   `run`, `stop`, `debugLaunch`, `headers`, `format`) and the `c/started`,
