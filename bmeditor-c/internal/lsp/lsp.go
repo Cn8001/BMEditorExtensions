@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	release "bmeditor-c/internal/clangd" // LLVM's clangd release, installed
 	"bmeditor-c/internal/compdb"
 	"bmeditor-c/internal/frame"
 	"bmeditor-c/internal/providers"
@@ -27,7 +28,8 @@ import (
 
 const (
 	noFolder = "Open a folder of C or C++ code before starting clangd."
-	missing  = "clangd was not found. Install LLVM's clangd (Linux: your package manager's clangd; Windows: the LLVM installer or Visual Studio's C++ Clang tools; macOS: brew install llvm), or set its path in Settings (C/C++ > clangd path), then reload the window."
+	manual   = "Install LLVM's clangd (Linux: your package manager's clangd; Windows: the LLVM installer or Visual Studio's C++ Clang tools; macOS: brew install llvm), or set its path in Settings (C/C++ > clangd path), then reload the window."
+	missing  = "clangd was not found. " + manual
 )
 
 // Run serves the editor on stdin and stdout.
@@ -56,34 +58,51 @@ func Run() error {
 		if bin == "" {
 			return nil, errors.New(missing)
 		}
-		dir := database(data, root, s)
+		dir := settings.Folder(data, root)
 		cmd := exec.Command(bin, Args(s, dir, drivers(dir))...)
 		cmd.Dir = root
 		return cmd, nil
 	}
 	s := settings.Load(data, root)
 	o.inactive = s.InactiveRegions
-	if toolchain.Clangd(s.ClangdPath) == "" {
-		_ = refuse(out, first, missing)
-		return errors.New("clangd not found")
-	}
 	o.launch = launch
+	// The database is written meanwhile when the backend has not yet: the
+	// editor waits only seconds for clangd's answer, and reading a solution
+	// or running make can take longer.
+	o.prepare = func() bool { return database(data, root, s) }
+	if toolchain.Clangd(s.ClangdPath) == "" {
+		// No clangd: install LLVM's, unless the settings name one, which
+		// is the user's to fix, or there is no build for this machine.
+		a, ok := release.For(runtime.GOOS, runtime.GOARCH)
+		if strings.TrimSpace(s.ClangdPath) != "" || !ok {
+			_ = refuse(out, first, missing)
+			return errors.New("clangd not found")
+		}
+		o.version = a.Version
+		o.install = func(ctx context.Context, progress func(done, total int64)) error {
+			_, err := release.Install(ctx, data, a, progress)
+			return err
+		}
+	}
 	return serve(in, out, first, o)
 }
 
-// database is the folder of the workspace's compilation database. The
-// backend writes it; when clangd starts first, it is written here.
-func database(data, root string, s settings.Settings) string {
+// database writes the workspace's compilation database when there is none
+// yet: the backend writes it, but clangd may start first. It answers
+// whether it wrote one, which clangd must start again to read.
+func database(data, root string, s settings.Settings) bool {
 	dir := settings.Folder(data, root)
 	if _, err := os.Stat(filepath.Join(dir, compdb.Name)); err == nil {
-		return dir
+		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if ws, p, err := providers.Open(ctx, root, s); err == nil {
-		_, _, _ = providers.Regenerate(ctx, p, ws, s, data)
+	ws, p, err := providers.Open(ctx, root, s)
+	if err != nil {
+		return false
 	}
-	return dir
+	_, changed, err := providers.Regenerate(ctx, p, ws, s, data)
+	return err == nil && changed
 }
 
 // drivers are the compilers of the database, for --query-driver: clangd

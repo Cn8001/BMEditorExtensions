@@ -12,6 +12,7 @@ export interface Fake {
   answers: Record<string, (params: any) => unknown>
   listeners: Record<string, ((p: any) => void)[]>
   lspListeners: string[]
+  lspHandlers: Record<string, ((p: any) => void)[]>
   lspRequests: { language: string; method: string; params: unknown }[]
   problems: Record<string, Problem[]>
   toasts: string[]
@@ -31,6 +32,7 @@ export function fake(kind = 'cpp', tabs: Tab[] = []): Fake {
     answers: {},
     listeners: {},
     lspListeners: [],
+    lspHandlers: {},
     lspRequests: [],
     problems: {},
     toasts: [],
@@ -96,8 +98,9 @@ export function fake(kind = 'cpp', tabs: Tab[] = []): Fake {
         f.lspRequests.push({ language, method, params })
         return null as any
       },
-      on: (language: string, method: string) => {
+      on: (language: string, method: string, fn: (p: any) => void) => {
         f.lspListeners.push(`${language} ${method}`)
+        ;(f.lspHandlers[`${language} ${method}`] ??= []).push(fn)
         return () => {}
       },
     },

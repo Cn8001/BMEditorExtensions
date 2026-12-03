@@ -434,3 +434,49 @@ func TestServe_RefusesWhenClangdCannotStart(t *testing.T) {
 		t.Fatalf("err %v, answer %s", err, body)
 	}
 }
+
+func TestServe_AnswersBeforeTheDatabaseIsWrittenThenReadsIt(t *testing.T) {
+	// Arrange: writing the database takes longer than the editor waits.
+	written := make(chan struct{})
+	o := options{launch: fake, prepare: func() bool {
+		<-written
+		return true
+	}}
+	e := openWith(t, o, initialize)
+
+	// Act
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+	before, _ := e.await2(2, hover(2, "file:///w/a.cpp"))
+	close(written)
+	var after map[string]any
+	for id := 3; ; id++ {
+		m, _ := e.await2(id, hover(id, "file:///w/a.cpp"))
+		if r, ok := m["result"].(map[string]any); ok && r["pid"] != result(t, before)["pid"] {
+			after = r
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Assert: clangd started again, with the document.
+	if after["text"] != "int a;" || after["open"] != float64(1) {
+		t.Fatalf("after the database %v", after)
+	}
+	if !strings.Contains(e.log.String(), "compilation database is written") {
+		t.Errorf("log %q", e.log.String())
+	}
+}
+
+func TestServe_NoDatabaseWrittenNoRestart(t *testing.T) {
+	o := options{launch: fake, prepare: func() bool { return false }}
+	e := openWith(t, o, initialize)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+	first, _ := e.await2(2, hover(2, "file:///w/a.cpp"))
+	time.Sleep(50 * time.Millisecond)
+	second, _ := e.await2(3, hover(3, "file:///w/a.cpp"))
+	if result(t, first)["pid"] != result(t, second)["pid"] {
+		t.Fatal("clangd started again without a new database")
+	}
+}

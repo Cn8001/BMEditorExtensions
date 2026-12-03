@@ -3,6 +3,7 @@ package lsp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -31,6 +32,12 @@ type options struct {
 	log    io.Writer // the extension's stderr: Output in the editor
 	// inactive asks clangd for the inactive preprocessor regions.
 	inactive bool
+	// install, when set, installs clangd first: there is none yet.
+	install func(ctx context.Context, progress func(done, total int64)) error
+	version string // of the clangd install installs
+	// prepare, when set, runs beside clangd's start; when it answers true
+	// (it wrote the compilation database) clangd starts again to read it.
+	prepare func() bool
 }
 
 // message is any JSON-RPC message, read as far as routing needs.
@@ -65,21 +72,22 @@ type relay struct {
 	out *frame.Writer
 	o   options
 
-	mu       sync.Mutex
-	clangd   *clangd
-	gen      int
-	init     []byte // the initialize request, rewritten
-	inited   []byte // the editor's initialized notification
-	docs     docs
-	pending  map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
-	asks     map[string]bool            // clangd's requests the editor owes an answer
-	ready    bool                       // the clangd of this generation is initialized
-	queue    [][]byte                   // the editor's messages held until it is
-	shutdown bool                       // the editor asked clangd to shut down
-	crashes  []time.Time
-	dead     bool          // clangd stopped too often: requests are refused
-	done     chan struct{} // closed when serve returns
-	closed   bool
+	mu         sync.Mutex
+	clangd     *clangd
+	gen        int
+	init       []byte // the initialize request, rewritten
+	inited     []byte // the editor's initialized notification
+	docs       docs
+	pending    map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
+	asks       map[string]bool            // clangd's requests the editor owes an answer
+	ready      bool                       // the clangd of this generation is initialized
+	queue      [][]byte                   // the editor's messages held until it is
+	shutdown   bool                       // the editor asked clangd to shut down
+	crashes    []time.Time
+	dead       bool          // clangd stopped too often: requests are refused
+	installing bool          // clangd is being installed
+	done       chan struct{} // closed when serve returns
+	closed     bool
 }
 
 func key(id json.RawMessage) string { return string(id) }
@@ -89,18 +97,37 @@ func key(id json.RawMessage) string { return string(id) }
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
 	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
-	if m := parse(first); m.ID != nil {
-		r.pending[key(m.ID)] = m.ID
-	}
 	r.gen = 1
-	c, err := r.start(1)
-	if err != nil {
-		_ = refuse(out, first, fmt.Sprintf("Cannot start clangd: %v", err))
-		return err
+	if o.install != nil {
+		r.install(first)
+	} else {
+		if m := parse(first); m.ID != nil {
+			r.pending[key(m.ID)] = m.ID
+		}
+		c, err := r.start(1)
+		if err != nil {
+			_ = refuse(out, first, fmt.Sprintf("Cannot start clangd: %v", err))
+			return err
+		}
+		r.clangd, r.ready = c, true
+		if err := c.to.Write(r.init); err != nil {
+			return err
+		}
 	}
-	r.clangd, r.ready = c, true
-	if err := c.to.Write(r.init); err != nil {
-		return err
+	if o.prepare != nil {
+		go func() {
+			if !o.prepare() {
+				return
+			}
+			r.mu.Lock()
+			// An install still under way starts clangd on the database.
+			again := !r.installing && !r.dead && !r.closed
+			r.mu.Unlock()
+			if again {
+				fmt.Fprintln(r.o.log, "clangd: the compilation database is written; starting clangd on it")
+				r.restart()
+			}
+		}()
 	}
 	go func() {
 		for {
@@ -156,7 +183,12 @@ func (r *relay) start(gen int) (*clangd, error) {
 func (r *relay) fromEditor(body []byte) {
 	m := parse(body)
 	if m.Method == RestartMethod && m.ID != nil {
-		r.restart()
+		r.mu.Lock()
+		installing := r.installing
+		r.mu.Unlock()
+		if !installing { // the install starts it when it is done
+			r.restart()
+		}
 		r.answer(m.ID, nil)
 		return
 	}
@@ -174,6 +206,15 @@ func (r *relay) fromEditor(body []byte) {
 			r.fail(m.ID, requestFailed, "clangd stopped: reload the window to start it again")
 			return
 		}
+		if r.installing {
+			if m.Method == "shutdown" {
+				r.shutdown = true
+				r.answer(m.ID, nil)
+			} else {
+				r.fail(m.ID, contentModified, "clangd is being installed")
+			}
+			return
+		}
 		if m.Method == "shutdown" {
 			r.shutdown = true
 		}
@@ -184,6 +225,9 @@ func (r *relay) fromEditor(body []byte) {
 		}
 		if m.Method == "initialized" {
 			r.inited = body
+			if !r.ready {
+				return // the replay sends it
+			}
 		}
 		if m.Method == "exit" {
 			r.shutdown = true
@@ -277,9 +321,10 @@ func (r *relay) restart() {
 	c, err := r.start(gen)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if gen != r.gen {
+	if gen != r.gen || r.closed {
 		if c != nil {
-			_ = c.cmd.Process.Kill() // restarted again meanwhile
+			_ = c.in.Close()
+			_ = c.cmd.Process.Kill() // restarted again meanwhile, or the editor has gone
 		}
 		return
 	}

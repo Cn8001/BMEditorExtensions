@@ -13,9 +13,9 @@ function key(init: KeyboardEventInit): KeyboardEvent {
 
 let f: Fake
 
-function start(kind = 'cpp', tabs = [tab('/w/src/main.cpp', 'cpp')]) {
+function start(kind = 'cpp', tabs = [tab('/w/src/main.cpp', 'cpp')], clangd = '/usr/bin/clangd') {
   f = fake(kind, tabs)
-  f.answers.workspace = () => ({ workspace: solution(), changed: false, clangd: '/usr/bin/clangd', debugger: 'gdb' })
+  f.answers.workspace = () => ({ workspace: solution(), changed: false, clangd, debugger: 'gdb' })
   activate(f.api)
 }
 
@@ -35,7 +35,7 @@ describe('register', () => {
     for (const cmd of c.commands ?? []) expect(cmd.id).toMatch(/^c-/)
     for (const s of c.sidebar ?? []) expect(s.id).toMatch(/^c-/)
     expect(c.languages?.map((l) => l.id)).toEqual(['c', 'cpp'])
-    expect(f.lspListeners).toEqual(['c textDocument/inactiveRegions', 'cpp textDocument/inactiveRegions'])
+    expect(f.lspListeners).toEqual(['c textDocument/inactiveRegions', 'cpp textDocument/inactiveRegions', 'cpp bmeditor/clangdInstalled'])
   })
 
   it('shows the Solution Explorer beside the files only with a workspace', async () => {
@@ -52,6 +52,23 @@ describe('register', () => {
     expect(sidebar.replaces).toBe('explorer')
     expect(before).toBe(false)
     expect(after).toBe(true)
+  })
+})
+
+describe('the Solution Explorer', () => {
+  it('loads the workspace again once clangd is installed', async () => {
+    // Arrange
+    start('cpp', [], '')
+    await flushPromises()
+    expect(store.clangd).toBe('')
+    f.answers.workspace = () => ({ workspace: solution(), changed: false, clangd: '/data/clangd/clangd_23.1.0/bin/clangd', debugger: 'gdb' })
+
+    // Act
+    for (const fn of f.lspHandlers['cpp bmeditor/clangdInstalled']) fn({ version: '23.1.0' })
+    await flushPromises()
+
+    // Assert
+    expect(store.clangd).toBe('/data/clangd/clangd_23.1.0/bin/clangd')
   })
 })
 

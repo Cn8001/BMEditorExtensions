@@ -11,6 +11,9 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"bmeditor-c/internal/clangd"
+	"bmeditor-c/internal/settings"
 )
 
 // Find is a program: the setting's path when given, else name on PATH,
@@ -33,9 +36,14 @@ func Find(setting, name string, places ...string) string {
 	return ""
 }
 
-// Clangd is the clangd to start.
+// Clangd is the clangd to start: the setting's, PATH's, LLVM's, else the
+// one the extension installed (internal/clangd).
 func Clangd(setting string) string {
-	return Find(setting, "clangd", llvmPlaces("clangd")...)
+	places := llvmPlaces("clangd")
+	if data, err := settings.Data(); err == nil {
+		places = append(places, filepath.Join(clangd.Dir(data), "clangd_*", "bin", "clangd"+exe()))
+	}
+	return Find(setting, "clangd", places...)
 }
 
 // ClangFormat is clang-format, next to clangd when it is not on PATH.

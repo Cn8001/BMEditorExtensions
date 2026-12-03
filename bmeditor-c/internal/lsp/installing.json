@@ -1,0 +1,143 @@
+{
+ "capabilities": {
+  "astProvider": true,
+  "callHierarchyProvider": true,
+  "clangdInlayHintsProvider": true,
+  "codeActionProvider": {
+   "codeActionKinds": [
+    "quickfix",
+    "refactor",
+    "info"
+   ]
+  },
+  "compilationDatabase": {
+   "automaticReload": true
+  },
+  "completionProvider": {
+   "resolveProvider": false,
+   "triggerCharacters": [
+    ".",
+    "<",
+    ">",
+    ":",
+    "\"",
+    "/",
+    "*"
+   ]
+  },
+  "declarationProvider": true,
+  "definitionProvider": true,
+  "documentFormattingProvider": true,
+  "documentHighlightProvider": true,
+  "documentLinkProvider": {
+   "resolveProvider": false
+  },
+  "documentOnTypeFormattingProvider": {
+   "firstTriggerCharacter": "\n",
+   "moreTriggerCharacter": []
+  },
+  "documentRangeFormattingProvider": {
+   "rangesSupport": true
+  },
+  "documentSymbolProvider": true,
+  "executeCommandProvider": {
+   "commands": [
+    "clangd.applyFix",
+    "clangd.applyRename",
+    "clangd.applyTweak"
+   ]
+  },
+  "foldingRangeProvider": true,
+  "hoverProvider": true,
+  "implementationProvider": true,
+  "inactiveRegionsProvider": true,
+  "inlayHintProvider": true,
+  "memoryUsageProvider": true,
+  "positionEncoding": "utf-16",
+  "referencesProvider": true,
+  "renameProvider": {
+   "prepareProvider": true
+  },
+  "selectionRangeProvider": true,
+  "semanticTokensProvider": {
+   "full": {
+    "delta": true
+   },
+   "legend": {
+    "tokenModifiers": [
+     "declaration",
+     "definition",
+     "deprecated",
+     "deduced",
+     "readonly",
+     "static",
+     "abstract",
+     "virtual",
+     "dependentName",
+     "defaultLibrary",
+     "usedAsMutableReference",
+     "usedAsMutablePointer",
+     "constructorOrDestructor",
+     "userDefined",
+     "functionScope",
+     "classScope",
+     "fileScope",
+     "globalScope"
+    ],
+    "tokenTypes": [
+     "variable",
+     "variable",
+     "parameter",
+     "function",
+     "method",
+     "function",
+     "property",
+     "variable",
+     "class",
+     "interface",
+     "enum",
+     "enumMember",
+     "type",
+     "type",
+     "unknown",
+     "namespace",
+     "typeParameter",
+     "concept",
+     "type",
+     "macro",
+     "modifier",
+     "operator",
+     "bracket",
+     "label",
+     "comment"
+    ]
+   },
+   "range": false
+  },
+  "signatureHelpProvider": {
+   "triggerCharacters": [
+    "(",
+    ")",
+    "{",
+    "}",
+    "<",
+    ">",
+    ","
+   ]
+  },
+  "standardTypeHierarchyProvider": true,
+  "textDocumentSync": {
+   "change": 2,
+   "openClose": true,
+   "save": true
+  },
+  "typeDefinitionProvider": true,
+  "typeHierarchyProvider": true,
+  "workspaceSymbolProvider": true
+ },
+ "offsetEncoding": "utf-16",
+ "serverInfo": {
+  "name": "clangd",
+  "version": "clangd version 23.1.0 (https://github.com/llvm/llvm-project ea7d852a70e8bdfaf601d6626a760f9771b2c4b4) linux+grpc x86_64-unknown-linux-gnu"
+ }
+}

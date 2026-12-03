@@ -157,7 +157,12 @@ export function contributions(): Contributions {
 export default function activate(editor: ExtensionAPI) {
   setApi(editor)
   listenJobs()
-  if (editor.lsp) for (const id of languageIds) editor.lsp.on(id, 'textDocument/inactiveRegions', inactive)
+  if (editor.lsp) {
+    for (const id of languageIds) editor.lsp.on(id, 'textDocument/inactiveRegions', inactive)
+    // clangd was installed (c-host lsp does it when there is none): the
+    // workspace's answer now has it, and the notice that it is missing goes.
+    editor.lsp.on('cpp', 'bmeditor/clangdInstalled', () => void loadWorkspace())
+  }
   editor.register(contributions())
   void readSettings()
   watch(() => editor.ide.folder, () => void loadWorkspace(), { immediate: true })

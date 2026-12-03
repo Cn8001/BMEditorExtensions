@@ -262,7 +262,7 @@ defineExpose({ entries, menu, open, rows: loaded })
       <button class="primary" :disabled="!!store.job" @click="start('configure')">Configure</button>
     </div>
     <div v-else-if="!store.clangd && store.workspace" class="notice">
-      <span>clangd was not found: no IntelliSense. Install LLVM's clangd, or set its path in Settings.</span>
+      <span>clangd is not installed yet. BMEditor installs it when a C or C++ file opens; or set its path in Settings.</span>
       <button @click="api.ui.openSettings()">Settings</button>
     </div>
 
