@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { kids, pathTo, rows, solutionTree, type Node } from './tree'
+import { kids, pathTo, rows, solutionTree, type Node, fileImage } from './tree'
 import { solution } from './test/fake'
+import manifest from '../bmext.json'
 
 const labels = (ns: Node[]) => ns.map((n) => n.label)
 
@@ -103,5 +104,20 @@ describe('pathTo', () => {
     expect(ids).toHaveLength(4)
     expect(ids![ids!.length - 1]).toContain('player.h')
     expect(none).toBeNull()
+  })
+})
+
+describe('file icons', () => {
+  it('are the languages’ own, for every extension the manifest gives them', () => {
+    // Arrange
+    const languages: { extensions: string[]; icon: string }[] = manifest.languages
+
+    // Act + Assert
+    for (const l of languages) {
+      for (const ext of l.extensions) expect(fileImage('a' + ext), ext).toBe(l.icon)
+    }
+    expect(fileImage('Makefile')).toBeUndefined()
+    expect(fileImage('notes.txt')).toBeUndefined()
+    expect(fileImage('MAIN.CPP')).toBe('cpp.svg')
   })
 })

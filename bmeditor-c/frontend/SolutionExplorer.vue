@@ -283,7 +283,8 @@ defineExpose({ entries, menu, open, rows: loaded })
           @contextmenu.prevent.stop="openMenu(r.node, $event)"
         >
           <i class="chevron codicon" :class="expandable(r.node) ? (r.open ? 'codicon-chevron-down' : 'codicon-chevron-right') : ''" />
-          <i class="codicon" :class="'codicon-' + r.node.icon" />
+          <img v-if="r.node.image" class="icon" :src="api.base + r.node.image" alt="" />
+          <i v-else class="codicon" :class="'codicon-' + r.node.icon" />
           <span class="label">{{ r.node.label }}</span>
           <span v-if="r.node.detail" class="detail">{{ r.node.detail }}</span>
         </div>
@@ -401,6 +402,11 @@ defineExpose({ entries, menu, open, rows: loaded })
 }
 .bmx-c-explorer .row .codicon:not(.chevron) {
   color: var(--text-dim);
+}
+.bmx-c-explorer .row img.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 .bmx-c-explorer .row.project .codicon:not(.chevron) {
   color: var(--accent);

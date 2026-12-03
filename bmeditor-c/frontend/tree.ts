@@ -9,6 +9,7 @@ export interface Node {
   id: string
   label: string
   icon: string
+  image?: string // a picture of the extension's, in place of the codicon
   kind: 'solution' | 'folder' | 'project' | 'filter' | 'file' | 'error'
   path?: string
   detail?: string
@@ -62,6 +63,17 @@ const fileIcons: Record<string, string> = {
   rc: 'file-media',
   ico: 'file-media',
 }
+
+// fileImage is the language's own icon for a C or C++ file, as the
+// editor's Explorer shows it (bmext.json): the C, and the pink C++.
+export function fileImage(name: string): string | undefined {
+  const ext = name.split('.').pop()!.toLowerCase()
+  if (ext === 'c') return 'icon.svg'
+  if (cppExtensions.has(ext)) return 'cpp.svg'
+  return undefined
+}
+
+const cppExtensions = new Set(['cpp', 'cc', 'cxx', 'c++', 'h', 'hh', 'hpp', 'hxx', 'h++', 'inl', 'ipp', 'tpp', 'ixx', 'cppm', 'inc'])
 
 export function fileIcon(name: string): string {
   if (/^(CMakeLists\.txt|Makefile|GNUmakefile|makefile)$/i.test(name)) return 'settings'
@@ -117,7 +129,7 @@ function node(it: Item, parent: string): Node {
     case 'filter':
       return { id, label: it.name, icon: 'folder', kind: 'filter', children: children(it.children, id) }
     default:
-      return { id, label: it.name, icon: fileIcon(it.name), kind: 'file', path: it.path }
+      return { id, label: it.name, icon: fileIcon(it.name), image: fileImage(it.name), kind: 'file', path: it.path }
   }
 }
 

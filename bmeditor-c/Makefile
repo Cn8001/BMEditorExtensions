@@ -5,7 +5,7 @@
 # bmx dev builds only for your system (TARGETS); bmx pack makes the zip.
 
 TARGETS ?= linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
-FILES   := README.md CHANGELOG.md LICENSE icon.svg templates
+FILES   := README.md CHANGELOG.md LICENSE icon.svg cpp.svg templates
 
 .PHONY: dist clean test
 
