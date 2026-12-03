@@ -126,6 +126,14 @@ type Option struct {
 	Label string `json:"label,omitempty"`
 }
 
+// DetectRule makes a folder a project kind when a file at its top that
+// matches Glob holds the text Contains, such as the project-type GUID in a
+// Visual Studio solution.
+type DetectRule struct {
+	Glob     string `json:"glob"`
+	Contains string `json:"contains"`
+}
+
 // ProjectKind is a kind of project New Project offers.
 type ProjectKind struct {
 	Kind   string   `json:"kind"`
@@ -135,6 +143,11 @@ type ProjectKind struct {
 	Icon   string   `json:"icon,omitempty"`
 	Folder string   `json:"folder,omitempty"` // the name a new project starts with
 	Detect []string `json:"detect,omitempty"` // globs that make a plain folder this kind
+	// DetectIf are rules that look inside a file. They are tried, for every
+	// kind, before any kind's Detect, so a .sln of C++ projects is told from
+	// one of C# projects whichever extension sorts first. An editor older
+	// than 0.2.0 ignores them and uses Detect alone.
+	DetectIf []DetectRule `json:"detectIf,omitempty"`
 	// Template is a folder in the extension copied into a new project.
 	// A file's text may hold {{name}}, the project's name.
 	Template string            `json:"template,omitempty"`
@@ -248,6 +261,11 @@ func (m Manifest) Validate() error {
 	for _, k := range m.ProjectKinds {
 		if !idPattern.MatchString(k.Kind) || k.Kind == "go" || k.Kind == "empty" || k.Title == "" {
 			return bad("project kind %q needs its own lower-case id and a title", k.Kind)
+		}
+		for _, r := range k.DetectIf {
+			if r.Glob == "" || r.Contains == "" || strings.ContainsAny(r.Glob, `/\`) {
+				return bad("project kind %s: a detectIf rule needs a glob of the folder's own files and the text to look for", k.Kind)
+			}
 		}
 		paths = append(paths, k.Icon, k.Template)
 		paths = append(paths, k.Open...)

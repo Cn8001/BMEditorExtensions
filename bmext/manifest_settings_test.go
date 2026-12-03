@@ -34,3 +34,29 @@ func TestValidate_SettingOptionsAndWhen(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_DetectIfRules(t *testing.T) {
+	// Arrange
+	kind := func(rules ...DetectRule) Manifest {
+		return Manifest{Name: "c", Version: "0.1.0", ProjectKinds: []ProjectKind{{Kind: "cpp", Title: "C++", DetectIf: rules}}}
+	}
+	cases := []struct {
+		name string
+		m    Manifest
+		ok   bool
+	}{
+		{"a solution holding a GUID", kind(DetectRule{Glob: "*.sln", Contains: "8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942"}), true},
+		{"no text to look for", kind(DetectRule{Glob: "*.sln"}), false},
+		{"no glob", kind(DetectRule{Contains: "x"}), false},
+		{"a glob into a subfolder", kind(DetectRule{Glob: "src/*.vcxproj", Contains: "x"}), false},
+	}
+	for _, c := range cases {
+		// Act
+		err := c.m.Validate()
+
+		// Assert
+		if (err == nil) != c.ok || (err != nil && !errors.Is(err, ErrInvalid)) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
