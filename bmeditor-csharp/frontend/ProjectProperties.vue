@@ -50,7 +50,7 @@ onMounted(() => {
       <dt>Output</dt>
       <dd>{{ p.outputType || 'Library' }}{{ p.sdk ? ' · SDK-style' : '' }}</dd>
       <dt>Project file</dt>
-      <dd><button class="link tail" :title="p.path" @click="openPath(p.path)"><bdi>{{ basename(p.path) }}</bdi></button></dd>
+      <dd><button class="link" :title="p.path" @click="openPath(p.path)">{{ basename(p.path) }}</button></dd>
       <dt>Files</dt>
       <dd>{{ p.files.length }}</dd>
       <dt>References</dt>
@@ -61,7 +61,7 @@ onMounted(() => {
       <h4>Assembly definition</h4>
       <dl>
         <dt>File</dt>
-        <dd><button class="link tail" :title="asmdef.path" @click="openPath(asmdef.path)"><bdi>{{ rel(asmdef.path) }}</bdi></button></dd>
+        <dd><button class="link" :title="asmdef.path" @click="openPath(asmdef.path)">{{ rel(asmdef.path) }}</button></dd>
         <dt v-if="asmdef.rootNamespace">Namespace</dt>
         <dd v-if="asmdef.rootNamespace">{{ asmdef.rootNamespace }}</dd>
         <dt>Kind</dt>
@@ -114,38 +114,18 @@ dl {
   margin: 0;
 }
 dt {
-  min-width: 0;
   color: var(--text-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 dd {
   margin: 0;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   color: var(--text);
 }
 .link {
-  max-width: 100%;
   color: var(--accent);
   text-align: left;
 }
-/* A path too long for its line loses its start, not its file name:
-   …/Scripts/Runtime/Game.asmdef. The bdi inside keeps the path's own
-   order in the right-to-left box. */
-.tail {
-  display: block;
-  min-width: 0;
-  direction: rtl;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .link:hover {
   text-decoration: underline;
 }

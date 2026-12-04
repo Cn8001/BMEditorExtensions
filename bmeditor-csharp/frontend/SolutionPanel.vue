@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
 import { api, basename, call, fail, loadAssemblies, loadSolution, openPath, rel, sep, setShowGenerated, store } from './api'
-import { tail } from './paths'
 import { expandable, packageCount, pathTo, solutionTree, walk, type Node, type Row } from './tree'
 import Graph from './Graph.vue'
 
@@ -329,7 +328,7 @@ async function create() {
       </div>
       <template v-if="props.side || store.ui.solutionTab === 'solution'">
         <select v-if="store.solutions.length > 1" v-model="store.solutionPath" title="Solution">
-          <option v-for="s in store.solutions" :key="s" :value="s" :title="s">{{ tail(rel(s) || basename(s)) }}</option>
+          <option v-for="s in store.solutions" :key="s" :value="s">{{ rel(s) || basename(s) }}</option>
         </select>
         <input v-model="filter" class="filter" placeholder="Filter files" spellcheck="false" />
         <button title="New Script in the solution's folder" :disabled="!store.workspace" @click="store.ui.newScriptDir = store.workspace!.root"><i class="codicon codicon-new-file" /></button>
@@ -348,7 +347,7 @@ async function create() {
     </div>
 
     <form v-if="store.ui.newScriptDir" class="new" @submit.prevent="create">
-      <span class="where" :title="store.ui.newScriptDir"><span>New script in</span><span class="tail"><bdi>{{ rel(store.ui.newScriptDir) || basename(store.ui.newScriptDir) }}</bdi></span></span>
+      <span class="where" :title="store.ui.newScriptDir">New script in {{ rel(store.ui.newScriptDir) || basename(store.ui.newScriptDir) }}</span>
       <input ref="nameInput" v-model="name" placeholder="Name" spellcheck="false" @keydown.esc="store.ui.newScriptDir = ''" />
       <select v-model="kind">
         <option v-for="k in kinds" :key="k.ID" :value="k.ID">{{ k.Label }}</option>
@@ -429,16 +428,8 @@ async function create() {
 }
 .tabs {
   display: flex;
-  flex: none;
   gap: 2px;
   margin-right: 6px;
-}
-.tabs button {
-  white-space: nowrap;
-}
-.bar select {
-  min-width: 0;
-  max-width: 40%;
 }
 button {
   display: inline-flex;
@@ -529,29 +520,12 @@ select {
   max-width: 320px;
 }
 .where {
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-  max-width: 40%;
   color: var(--text-dim);
-  white-space: nowrap;
-}
-.where > span:first-child {
-  flex: none;
-}
-/* A path too long for its line loses its start, not its file name:
-   …/Scripts/Runtime/Game.asmdef. The bdi inside keeps the path's own
-   order in the right-to-left box. */
-.tail {
-  display: block;
-  min-width: 0;
-  direction: rtl;
-  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 40%;
 }
-
 .tree {
   flex: 1;
   min-height: 0;

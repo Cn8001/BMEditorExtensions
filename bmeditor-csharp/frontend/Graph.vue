@@ -178,8 +178,6 @@ function nodeClass(n: GNode) {
 
 // Pan and zoom.
 const box = ref<HTMLDivElement>()
-// tight: the legend's short words, in the Explorer and in a small tab.
-const tight = computed(() => props.narrow || (view.w > 0 && view.w < 720))
 const view = reactive({ x: 0, y: 0, k: 1, w: 0, h: 0 })
 let ro: ResizeObserver | undefined
 
@@ -280,40 +278,35 @@ function refLabel(r: { raw: string; name?: string; status: string }) {
       <button title="Read again" @click="loadAssemblies()"><i class="codicon codicon-refresh" :class="{ 'codicon-modifier-spin': store.busy.assemblies }" /></button>
     </div>
     <div class="body">
-      <div class="stage">
-        <div ref="box" class="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @wheel.prevent="wheel">
-          <p v-if="!store.assemblies" class="empty">Reading assembly definitions…</p>
-          <p v-else-if="!graph.nodes.length" class="empty">No assembly definitions (.asmdef) here.</p>
-          <svg v-else :width="view.w" :height="view.h">
-            <defs>
-              <marker id="cs-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker>
-            </defs>
-            <g :transform="`translate(${view.x},${view.y}) scale(${view.k})`">
-              <path v-for="([f, t], k) in graph.edges" :key="k" class="edge" :class="edgeClass(f, t)" :d="edgePath(f, t)" marker-end="url(#cs-arrow)" />
-              <g v-for="n in graph.nodes" :key="n.i" class="node" :class="nodeClass(n)" :transform="`translate(${n.x},${n.y})`" @click="focus = n.i" @dblclick="openPath(n.a.path)">
-                <title>{{ n.a.name }} — {{ rel(n.a.path) }}</title>
-                <rect :width="n.w" :height="H" rx="4" />
-                <text :x="n.w / 2" :y="H / 2 + 4">{{ n.a.name }}</text>
-                <circle v-if="n.missing" :cx="n.w - 4" cy="4" r="4" class="missing" />
-              </g>
+      <div ref="box" class="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @wheel.prevent="wheel">
+        <p v-if="!store.assemblies" class="empty">Reading assembly definitions…</p>
+        <p v-else-if="!graph.nodes.length" class="empty">No assembly definitions (.asmdef) here.</p>
+        <svg v-else :width="view.w" :height="view.h">
+          <defs>
+            <marker id="cs-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker>
+          </defs>
+          <g :transform="`translate(${view.x},${view.y}) scale(${view.k})`">
+            <path v-for="([f, t], k) in graph.edges" :key="k" class="edge" :class="edgeClass(f, t)" :d="edgePath(f, t)" marker-end="url(#cs-arrow)" />
+            <g v-for="n in graph.nodes" :key="n.i" class="node" :class="nodeClass(n)" :transform="`translate(${n.x},${n.y})`" @click="focus = n.i" @dblclick="openPath(n.a.path)">
+              <title>{{ n.a.name }} — {{ rel(n.a.path) }}</title>
+              <rect :width="n.w" :height="H" rx="4" />
+              <text :x="n.w / 2" :y="H / 2 + 4">{{ n.a.name }}</text>
+              <circle v-if="n.missing" :cx="n.w - 4" cy="4" r="4" class="missing" />
             </g>
-          </svg>
-        </div>
-        <!-- Below the canvas, not over it, on one line: over it, in a
-             narrow Explorer, it wrapped onto the names of the lowest
-             assemblies. -->
+          </g>
+        </svg>
         <div class="legend">
-          <span v-if="props.narrow && store.assemblies" class="count" :title="`${graph.nodes.length} assemblies, ${graph.edges.length} references`">{{ graph.nodes.length }} asm · {{ graph.edges.length }} refs</span>
-          <span title="Editor only"><i class="sw editor" /> {{ tight ? 'Editor' : 'Editor only' }}</span>
+          <span v-if="props.narrow && store.assemblies" class="count">{{ graph.nodes.length }} assemblies · {{ graph.edges.length }} references</span>
+          <span><i class="sw editor" /> Editor only</span>
           <span><i class="sw test" /> Tests</span>
           <span><i class="sw loop" /> Loop</span>
-          <span title="References to nothing"><i class="dot" /> {{ tight ? 'Missing' : 'References to nothing' }}</span>
-          <span v-if="!tight" class="hint">Click to focus · double-click to open · drag and scroll to move</span>
+          <span><i class="dot" /> References to nothing</span>
+          <span class="hint">Click to focus · double-click to open · drag and scroll to move</span>
         </div>
       </div>
       <aside v-if="focused" class="side">
         <h4 :title="focused.path">{{ focused.name }}</h4>
-        <p class="path tail" :title="focused.path" @click="openPath(focused.path)"><bdi>{{ rel(focused.path) }}</bdi></p>
+        <p class="path" @click="openPath(focused.path)">{{ rel(focused.path) }}</p>
         <p class="facts">
           {{ focused.rootNamespace ? 'namespace ' + focused.rootNamespace + ' · ' : '' }}{{ focused.autoReferenced ? 'auto-referenced' : 'not auto-referenced' }}
           · needed by {{ neededByCount }}
@@ -388,17 +381,9 @@ button:hover {
   min-height: 0;
   display: flex;
 }
-.stage {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 .canvas {
   flex: 1;
   min-width: 0;
-  min-height: 0;
   position: relative;
   overflow: hidden;
   cursor: grab;
@@ -463,27 +448,14 @@ marker path {
   fill: var(--warning, #d7a14a);
 }
 .legend {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
   display: flex;
-  align-items: center;
   gap: 12px;
-  overflow: hidden;
-  white-space: nowrap;
-  padding: 4px 8px 6px;
   color: var(--text-faint);
   font-size: 11px;
-}
-.legend span {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.legend .hint {
-  display: block;
-  flex-shrink: 100; /* gives way first */
+  pointer-events: none;
 }
 .sw {
   display: inline-block;
@@ -534,20 +506,8 @@ marker path {
 .path {
   color: var(--accent);
   cursor: pointer;
+  word-break: break-all;
 }
-/* A path too long for its line loses its start, not its file name:
-   …/Scripts/Runtime/Game.asmdef. The bdi inside keeps the path's own
-   order in the right-to-left box. */
-.tail {
-  display: block;
-  min-width: 0;
-  direction: rtl;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 ul {
   margin: 0 0 8px;
   padding-left: 16px;
@@ -581,8 +541,8 @@ li.unresolved {
   background: var(--bg-active);
   color: var(--accent);
 }
-.narrow .legend {
-  gap: 8px;
+.narrow .legend .count {
+  flex-basis: 100%;
 }
 .narrow .body {
   flex-direction: column;
@@ -595,5 +555,12 @@ li.unresolved {
   max-height: 45%;
   border-left: none;
   border-top: 1px solid var(--border);
+}
+.narrow .legend {
+  flex-wrap: wrap;
+  right: 8px;
+}
+.narrow .legend .hint {
+  display: none;
 }
 </style>
