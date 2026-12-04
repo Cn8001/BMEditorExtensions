@@ -7,14 +7,14 @@ C# in BMEditor, made for Unity projects and UPM packages.
 - **C# language server**: completion, errors, go to definition, usages,
   rename and quick fixes, through `csharp-ls` (or Roslyn's or OmniSharp's,
   whichever is installed) on the folder's solution.
-- **Solution Explorer** (the Explorer's Solution view in a C# project, beside Files, as in Rider): the solution as Visual Studio shows
-  it. You get solution folders, projects, their references and files, and a
+- **Solution Explorer** (the Explorer's Solution view in a C# project, beside Files): the
+  solution as a tree. You get solution folders, projects, their references and files, and a
   filter. Click a file to open it. Next to a folder, New Script makes a
   MonoBehaviour, ScriptableObject, Custom Editor, Editor Window, class,
   interface, struct, enum or NUnit test, in the namespace of its assembly.
   A right click renames, deletes or makes a folder, an asset's .meta going
   along. Track Active Item selects the open file. In a Unity project only
-  the project's own projects show, as in Visual Studio; the package button
+  the project's own projects show; the package button
   shows those of packages too, and the Explorer leaves out the .csproj, .sln
   and .meta files Unity writes.
 - **Assembly graph** (the Explorer's Assemblies view): every `.asmdef` and what it
@@ -45,7 +45,7 @@ C# in BMEditor, made for Unity projects and UPM packages.
   `.csproj` opens as a C# project, and New Project › C# makes a console
   app. The Solution Explorer opens the solution Project Settings › C# ›
   Solution names, else the one named like the folder, and lists every
-  project in it, those outside the folder too, as Visual Studio does. With
+  project in it, those outside the folder too. With
   a `.sln` or `.csproj` open in a tab, C#: Show This Solution shows it
   there; the language server opens the same solution.
 - **New Project › Unity Package**: a package with `package.json`, Runtime
@@ -72,8 +72,8 @@ C# in BMEditor, made for Unity projects and UPM packages.
    The Test Framework, NUnit and the packages in `dependencies` come from
    those the editor ships, so tests and their `Assert` complete too.
 3. For a Unity project, Unity can also write the solution: in Unity, Edit ›
-   Preferences › External Tools, choose Visual Studio or Visual Studio Code
-   as the External Script Editor, tick the project files to generate, and
+   Preferences › External Tools, choose an External Script Editor that
+   writes project files, tick the project files to generate, and
    press Regenerate project files. Open the project's folder in BMEditor.
 
 Settings (Ctrl+,, C#): the path of Unity's `Editor.log` if it is not the
