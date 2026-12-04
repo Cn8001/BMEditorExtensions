@@ -1,10 +1,12 @@
 package lsp
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 
 	"bmeditor-c/internal/compdb"
 	"bmeditor-c/internal/model"
@@ -79,5 +81,26 @@ func TestRootOf_TheEditorsFolder(t *testing.T) {
 	// Act + Assert
 	if rootOf(byURI) != dir || rootOf(byFolder) != dir || rootOf(byPath) != "/legacy" || rootOf([]byte("{}")) != "" {
 		t.Fatalf("roots %q %q %q", rootOf(byURI), rootOf(byFolder), rootOf(byPath))
+	}
+}
+
+func TestDrivers_LeavesAHugeDatabaseToClangd(t *testing.T) {
+	// Arrange: as big as one an older version wrote for Unreal's engine.
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, compdb.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(`[{"directory":"/w","file":"/w/a.c","arguments":["/usr/bin/gcc","-c","/w/a.c"]}`)
+	f.Truncate(maxDriversRead + 1)
+	f.Close()
+
+	// Act
+	start := time.Now()
+	got := drivers(dir)
+
+	// Assert
+	if got != nil || time.Since(start) > time.Second {
+		t.Fatalf("drivers read it: %q in %v", got, time.Since(start))
 	}
 }

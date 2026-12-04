@@ -108,7 +108,15 @@ func database(data, root string, s settings.Settings) bool {
 // drivers are the compilers of the database, for --query-driver: clangd
 // asks them for their own include folders (a cross gcc's, MinGW's).
 func drivers(dir string) []string {
-	cmds, err := compdb.Read(filepath.Join(dir, compdb.Name))
+	path := filepath.Join(dir, compdb.Name)
+	// clangd starts after this, and the editor waits only seconds for it:
+	// a database too big to read at once (one an older version wrote with
+	// Unreal's engine in it, of gigabytes) is left to clangd, until the
+	// backend writes it again.
+	if info, err := os.Stat(path); err != nil || info.Size() > maxDriversRead {
+		return nil
+	}
+	cmds, err := compdb.Read(path)
 	if err != nil {
 		return nil
 	}
@@ -136,6 +144,9 @@ func drivers(dir string) []string {
 	}
 	return out
 }
+
+// maxDriversRead is the biggest database drivers reads.
+const maxDriversRead = 32 << 20
 
 // Args are clangd's arguments: the settings', and the user's own clangd
 // arguments, which replace one of these they name again (clangd refuses a
