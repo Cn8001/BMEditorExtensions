@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -76,6 +77,16 @@ func fakeClangd() {
 			for range 2 {
 				_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"` + p.TextDocument.URI + `","diagnostics":[]}}`))
 			}
+			reply(m.ID, nil)
+		case "test/parse": // clangd's status of the document as it parses it, and of another
+			uri := p.TextDocument.URI
+			for _, state := range []string{"parsing includes", "parsing includes, running Semantic Tokens", "running Hover", "idle"} {
+				_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/clangd.fileStatus","params":{"uri":"` + uri + `","state":"` + state + `"}}`))
+			}
+			_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/clangd.fileStatus","params":{"uri":"file:///w/other.cpp","state":"parsing includes"}}`))
+			reply(m.ID, nil)
+		case "test/parsing": // a parse under way
+			_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/clangd.fileStatus","params":{"uri":"` + p.TextDocument.URI + `","state":"parsing main file"}}`))
 			reply(m.ID, nil)
 		case "test/slow":
 		case "test/crash":
@@ -615,5 +626,61 @@ func TestServe_NoRefreshForAnEditorThatCannot(t *testing.T) {
 	// Assert
 	if got := refreshesIn(parsed); len(got) != 0 {
 		t.Fatalf("refreshes %v", got)
+	}
+}
+
+func fileTest(id int, method, uri string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":{"textDocument":{"uri":%q}}}`, id, method, uri)
+}
+
+// parseProgress are the kinds (and the title of a begin) of the parse
+// progress among msgs; a clangd.fileStatus passed on fails the test.
+func parseProgress(t *testing.T, msgs []map[string]any) []string {
+	t.Helper()
+	var out []string
+	for _, m := range msgs {
+		if m["method"] == "textDocument/clangd.fileStatus" {
+			t.Fatalf("clangd's file status reached the editor: %v", m)
+		}
+		if m["method"] != "$/progress" {
+			continue
+		}
+		p := m["params"].(map[string]any)
+		v := p["value"].(map[string]any)
+		s := fmt.Sprint(p["token"], " ", v["kind"])
+		if title, ok := v["title"]; ok {
+			s += " " + fmt.Sprint(title)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestServe_ShowsAnOpenDocumentsParseAsProgress(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	init := e.start()
+	e.send(didOpen("file:///w/My%20Game.cpp", "cpp", "int a;"))
+
+	// Act
+	_, parse := e.await2(2, fileTest(2, "test/parse", "file:///w/My%20Game.cpp"))
+	_, parsing := e.await2(3, fileTest(3, "test/parsing", "file:///w/My%20Game.cpp"))
+	e.send(`{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///w/My%20Game.cpp"}}}`)
+	_, closed := e.await2(4, hover(4, "file:///w/My%20Game.cpp"))
+
+	// Assert
+	opts, _ := result(t, init)["params"].(map[string]any)["initializationOptions"].(map[string]any)
+	if opts["clangdFileStatus"] != true {
+		t.Fatalf("initializationOptions %v", opts)
+	}
+	token := "bmeditor-clangd-parse file:///w/My%20Game.cpp"
+	if got, want := parseProgress(t, parse), []string{token + " begin My Game.cpp", token + " report", token + " end"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a parse to its end: %v, want %v", got, want)
+	}
+	if got, want := parseProgress(t, parsing), []string{token + " begin My Game.cpp"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a parse under way: %v, want %v", got, want)
+	}
+	if got, want := parseProgress(t, closed), []string{token + " end"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("closing the document: %v, want %v", got, want)
 	}
 }

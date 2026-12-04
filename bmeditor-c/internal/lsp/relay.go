@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
+	"path"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +86,7 @@ type relay struct {
 	refreshes  bool                       // the editor asks for semantic tokens again when told to
 	refreshed  int                        // refresh requests sent
 	asks       map[string]bool            // clangd's requests the editor owes an answer
+	parsing    map[string]bool            // documents whose parse the status bar shows
 	ready      bool                       // the clangd of this generation is initialized
 	queue      [][]byte                   // the editor's messages held until it is
 	shutdown   bool                       // the editor asked clangd to shut down
@@ -99,7 +103,7 @@ func key(id json.RawMessage) string { return string(id) }
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
-	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]bool{}, asks: map[string]bool{}, set: make(chan struct{}), done: make(chan struct{})}
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]bool{}, asks: map[string]bool{}, parsing: map[string]bool{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
 	r.refreshes = refreshes(first)
 	r.gen = 1
@@ -246,6 +250,9 @@ func (r *relay) fromEditor(body []byte) {
 			r.completing[key(m.ID)] = true
 		}
 	default: // a notification
+		if m.Method == "textDocument/didClose" {
+			r.endParse(uriOf(m.Params))
+		}
 		if r.docs.track(m.Method, m.Params) && !r.ready {
 			return // the replay after the restart sends the documents as they are
 		}
@@ -310,8 +317,77 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 		_ = r.out.Write(body)
 		r.parsed(m.Params)
 		return
+	case m.Method == "textDocument/clangd.fileStatus":
+		r.fileStatus(m.Params) // clangd's own: the editor knows only progress
+		return
 	}
 	_ = r.out.Write(body)
+}
+
+// fileStatus shows the parse of a document the editor has open as progress
+// in the status bar: in a big project (Unreal's) clangd takes minutes over
+// a file's includes, with no colours or completion meanwhile, and its
+// background index's progress said nothing of it. What clangd runs on a
+// parsed file (a hover, its colours) is not shown, or the bar would flicker
+// with every request. The lock is held.
+func (r *relay) fileStatus(params json.RawMessage) {
+	var p struct {
+		URI   string `json:"uri"`
+		State string `json:"state"` // "parsing includes, running Hover", "idle"
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	if _, open := r.docs[p.URI]; !open || !strings.Contains(p.State, "parsing") {
+		r.endParse(p.URI)
+		return
+	}
+	value := map[string]any{"kind": "report", "message": p.State}
+	if !r.parsing[p.URI] {
+		r.parsing[p.URI] = true
+		value = map[string]any{"kind": "begin", "title": fileName(p.URI), "message": p.State, "cancellable": false}
+	}
+	r.parseProgress(p.URI, value)
+}
+
+// endParse ends the progress of a document's parse, if it shows; the lock
+// is held.
+func (r *relay) endParse(uri string) {
+	if !r.parsing[uri] {
+		return
+	}
+	delete(r.parsing, uri)
+	r.parseProgress(uri, map[string]any{"kind": "end"})
+}
+
+// endParses ends every parse shown: the clangd parsing them has gone.
+func (r *relay) endParses() {
+	for uri := range r.parsing {
+		r.endParse(uri)
+	}
+}
+
+func (r *relay) parseProgress(uri string, value map[string]any) {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "$/progress", "params": map[string]any{"token": "bmeditor-clangd-parse " + uri, "value": value}})
+	_ = r.out.Write(body)
+}
+
+func uriOf(params json.RawMessage) string {
+	var p struct {
+		TextDocument struct {
+			URI string `json:"uri"`
+		} `json:"textDocument"`
+	}
+	_ = json.Unmarshal(params, &p)
+	return p.TextDocument.URI
+}
+
+// fileName is the last part of a file URI, as the status bar names it.
+func fileName(uri string) string {
+	if u, err := url.Parse(uri); err == nil && u.Path != "" {
+		return path.Base(u.Path)
+	}
+	return path.Base(uri)
 }
 
 // parsed follows a document's first diagnostics: clangd has parsed it.
@@ -371,6 +447,7 @@ func (r *relay) restart() {
 		r.fail(id, contentModified, "clangd restarted")
 	}
 	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]bool{}, map[string]bool{}, nil
+	r.endParses() // the new clangd says again what it parses
 	for _, d := range r.docs {
 		d.parsed = false // the new clangd parses them again
 	}
@@ -451,6 +528,7 @@ func (r *relay) die(why string) {
 		r.fail(id, requestFailed, why)
 	}
 	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]bool{}, nil
+	r.endParses()
 	show, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "window/showMessage", "params": map[string]any{"type": 1, "message": why}})
 	_ = r.out.Write(show)
 }
@@ -497,12 +575,10 @@ func (r *relay) fail(id json.RawMessage, code int, msg string) {
 	_ = r.out.Write(body)
 }
 
-// rewrite adds what the editor's initialize does not ask for itself: the
-// inactive regions of clangd's extension to the protocol.
+// rewrite adds what the editor's initialize does not ask for itself, of
+// clangd's extensions to the protocol: each file's status (fileStatus shows
+// it) and, when asked, the inactive regions.
 func rewrite(body []byte, inactive bool) []byte {
-	if !inactive {
-		return body
-	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var m map[string]any
@@ -510,9 +586,11 @@ func rewrite(body []byte, inactive bool) []byte {
 		return body
 	}
 	params := object(m, "params")
-	caps := object(params, "capabilities")
-	td := object(caps, "textDocument")
-	td["inactiveRegionsCapabilities"] = map[string]any{"inactiveRegions": true}
+	object(params, "initializationOptions")["clangdFileStatus"] = true
+	if inactive {
+		td := object(object(params, "capabilities"), "textDocument")
+		td["inactiveRegionsCapabilities"] = map[string]any{"inactiveRegions": true}
+	}
 	out, err := json.Marshal(m)
 	if err != nil {
 		return body

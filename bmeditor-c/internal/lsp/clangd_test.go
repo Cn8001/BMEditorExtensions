@@ -327,3 +327,27 @@ func TestClangd_IncludeNamesAndAMethodsColour(t *testing.T) {
 		t.Errorf("OnTick in void AShard::OnTick() is no method: %v", data)
 	}
 }
+
+func TestClangd_AFilesParseShowsAsProgress(t *testing.T) {
+	// Arrange
+	e, root := session(t, "vs-solution", nil)
+	e.start()
+	main := filepath.Join(root, "Game", "src", "main.cpp")
+
+	// Act
+	e.openFile(main, "cpp")
+	e.waitFor("textDocument/publishDiagnostics", main)
+	_, before := e.await2(2, request(2, "textDocument/hover", main, 9, 3))
+
+	// Assert
+	token := "bmeditor-clangd-parse " + uri(main)
+	var kinds []string
+	for _, p := range parseProgress(t, append(e.held, before...)) {
+		if rest, ok := strings.CutPrefix(p, token+" "); ok {
+			kinds = append(kinds, strings.Fields(rest)[0])
+		}
+	}
+	if len(kinds) < 2 || kinds[0] != "begin" || kinds[len(kinds)-1] != "end" {
+		t.Fatalf("the parse of main.cpp as progress: %v; log:\n%s", kinds, e.log.String())
+	}
+}
