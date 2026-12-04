@@ -68,6 +68,11 @@ func fakeClangd() {
 		case "test/hover":
 			uri := p.TextDocument.URI
 			reply(m.ID, map[string]any{"pid": os.Getpid(), "text": texts[uri], "version": versions[uri], "answers": answers, "open": len(texts)})
+		case "test/diagnose": // clangd has parsed the document, twice
+			for range 2 {
+				_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"` + p.TextDocument.URI + `","diagnostics":[]}}`))
+			}
+			reply(m.ID, nil)
 		case "test/slow":
 		case "test/crash":
 			os.Exit(3)
@@ -520,5 +525,70 @@ func TestServe_ADatabaseWrittenAtOnceLeavesInitializeAnswered(t *testing.T) {
 	}
 	if after["text"] != "int a;" {
 		t.Fatalf("after the database %v", after)
+	}
+}
+
+const initializeRefreshing = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":"file:///w","capabilities":{"workspace":{"semanticTokens":{"refreshSupport":true}}}}}`
+
+func diagnose(id int, uri string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"test/diagnose","params":{"textDocument":{"uri":%q}}}`, id, uri)
+}
+
+// refreshesIn are the semantic token refreshes among msgs.
+func refreshesIn(msgs []map[string]any) []string {
+	var ids []string
+	for _, m := range msgs {
+		if m["method"] == "workspace/semanticTokens/refresh" {
+			ids = append(ids, fmt.Sprint(m["id"]))
+		}
+	}
+	return ids
+}
+
+func TestServe_AsksForSemanticTokensAgainOnceADocumentIsParsed(t *testing.T) {
+	// Arrange
+	e := openWith(t, options{launch: fake}, initializeRefreshing)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+
+	// Act
+	_, parsed := e.await2(2, diagnose(2, "file:///w/a.cpp"))
+	e.send(`{"jsonrpc":"2.0","id":"bmeditor-tokens-1","result":null}`) // the editor's answer
+	_, again := e.await2(3, diagnose(3, "file:///w/a.cpp"))
+	e.await2(4, `{"jsonrpc":"2.0","id":4,"method":"bmeditor/restart","params":{}}`)
+	_, restarted := e.await2(5, diagnose(5, "file:///w/a.cpp"))
+	_, unopened := e.await2(6, diagnose(6, "file:///w/b.cpp"))
+	answers, _ := e.await2(7, hover(7, "file:///w/a.cpp"))
+
+	// Assert
+	if got := refreshesIn(parsed); len(got) != 1 || got[0] != "bmeditor-tokens-1" {
+		t.Fatalf("after the first diagnostics: %v", got)
+	}
+	if got := refreshesIn(again); len(got) != 0 {
+		t.Fatalf("the document was parsed already: %v", got)
+	}
+	if got := refreshesIn(restarted); len(got) != 1 {
+		t.Fatalf("a new clangd parses it again: %v", got)
+	}
+	if got := refreshesIn(unopened); len(got) != 0 {
+		t.Fatalf("a document the editor has not open: %v", got)
+	}
+	if result(t, answers)["answers"] != float64(0) {
+		t.Fatalf("the editor's answer to a refresh reached clangd: %v", answers)
+	}
+}
+
+func TestServe_NoRefreshForAnEditorThatCannot(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+
+	// Act
+	_, parsed := e.await2(2, diagnose(2, "file:///w/a.cpp"))
+
+	// Assert
+	if got := refreshesIn(parsed); len(got) != 0 {
+		t.Fatalf("refreshes %v", got)
 	}
 }

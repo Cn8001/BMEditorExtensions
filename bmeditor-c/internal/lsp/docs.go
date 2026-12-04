@@ -12,6 +12,9 @@ type doc struct {
 	Language string
 	Version  int
 	Text     string
+	// parsed: clangd has published this document's diagnostics, so it
+	// has built its syntax tree and answers semantic tokens at once.
+	parsed bool
 }
 
 // docs are the open documents, by URI.

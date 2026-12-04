@@ -79,6 +79,8 @@ type relay struct {
 	inited     []byte // the editor's initialized notification
 	docs       docs
 	pending    map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
+	refreshes  bool                       // the editor asks for semantic tokens again when told to
+	refreshed  int                        // refresh requests sent
 	asks       map[string]bool            // clangd's requests the editor owes an answer
 	ready      bool                       // the clangd of this generation is initialized
 	queue      [][]byte                   // the editor's messages held until it is
@@ -98,6 +100,7 @@ func key(id json.RawMessage) string { return string(id) }
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
 	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
+	r.refreshes = refreshes(first)
 	r.gen = 1
 	if o.install != nil {
 		r.install(first)
@@ -295,7 +298,35 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 		if json.Unmarshal(m.Params, &p) == nil && p.Type == 1 {
 			fmt.Fprintln(r.o.log, "clangd:", p.Message)
 		}
+	case m.Method == "textDocument/publishDiagnostics":
+		_ = r.out.Write(body)
+		r.parsed(m.Params)
+		return
 	}
+	_ = r.out.Write(body)
+}
+
+// parsed follows a document's first diagnostics: clangd has parsed it.
+// The editor asked for its semantic tokens on opening it, and in a big
+// project (Unreal's) clangd answers that only once the parse is done,
+// long after the editor stopped waiting, so the code kept the grammar's
+// colours alone. It is told to ask again, once per opening; the lock is
+// held.
+func (r *relay) parsed(params json.RawMessage) {
+	var p struct {
+		URI string `json:"uri"`
+	}
+	if !r.refreshes || json.Unmarshal(params, &p) != nil {
+		return
+	}
+	d, ok := r.docs[p.URI]
+	if !ok || d.parsed {
+		return
+	}
+	d.parsed = true
+	r.refreshed++
+	// The editor's answer has an id clangd never sent, so it is dropped.
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": "bmeditor-tokens-" + strconv.Itoa(r.refreshed), "method": "workspace/semanticTokens/refresh"})
 	_ = r.out.Write(body)
 }
 
@@ -332,6 +363,9 @@ func (r *relay) restart() {
 		r.fail(id, contentModified, "clangd restarted")
 	}
 	r.pending, r.asks, r.queue = map[string]json.RawMessage{}, map[string]bool{}, nil
+	for _, d := range r.docs {
+		d.parsed = false // the new clangd parses them again
+	}
 	r.gen++
 	gen := r.gen
 	r.ready, r.clangd, r.dead = false, nil, false
@@ -495,4 +529,21 @@ func refuse(out *frame.Writer, first []byte, message string) error {
 	}
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32002, "message": message}})
 	return out.Write(body)
+}
+
+// refreshes is whether the editor's initialize says it asks for semantic
+// tokens again on workspace/semanticTokens/refresh.
+func refreshes(initialize []byte) bool {
+	var m struct {
+		Params struct {
+			Capabilities struct {
+				Workspace struct {
+					SemanticTokens struct {
+						RefreshSupport bool `json:"refreshSupport"`
+					} `json:"semanticTokens"`
+				} `json:"workspace"`
+			} `json:"capabilities"`
+		} `json:"params"`
+	}
+	return json.Unmarshal(initialize, &m) == nil && m.Params.Capabilities.Workspace.SemanticTokens.RefreshSupport
 }

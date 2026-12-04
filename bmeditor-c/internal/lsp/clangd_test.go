@@ -62,7 +62,7 @@ func session(t *testing.T, fixture string, files map[string]string) (*editor, st
 		cmd.Dir = root
 		return cmd, nil
 	}
-	first := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":%q,"capabilities":{"textDocument":{"completion":{"completionItem":{"snippetSupport":true}},"publishDiagnostics":{}}}}}`, uri(root))
+	first := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":%q,"capabilities":{"textDocument":{"completion":{"completionItem":{"snippetSupport":true}},"publishDiagnostics":{},"semanticTokens":{"requests":{"full":true},"tokenTypes":[],"tokenModifiers":[],"formats":["relative"]}},"workspace":{"semanticTokens":{"refreshSupport":true}}}}}`, uri(root))
 	e := openWith(t, options{launch: launch, inactive: true}, first)
 	t.Cleanup(func() {
 		e.send(`{"jsonrpc":"2.0","id":"bye","method":"shutdown"}`)
@@ -241,5 +241,72 @@ func TestClangd_AHeaderOfACFolderIsC(t *testing.T) {
 	// Assert
 	if errs := errorsIn(diagnostics); len(errs) > 0 {
 		t.Fatalf("the header was read as C++: %q", errs)
+	}
+}
+
+// refresh reads up to the relay's request to ask for semantic tokens again.
+func (e *editor) refresh() map[string]any {
+	e.t.Helper()
+	for i, m := range e.held {
+		if m["method"] == "workspace/semanticTokens/refresh" {
+			e.held = append(e.held[:i], e.held[i+1:]...)
+			return m
+		}
+	}
+	deadline := time.After(60 * time.Second)
+	for {
+		select {
+		case m, ok := <-e.msgs:
+			if !ok {
+				e.t.Fatal("the relay closed waiting for a refresh")
+			}
+			if m["method"] == "workspace/semanticTokens/refresh" {
+				return m
+			}
+			if _, ok := m["method"]; ok {
+				e.held = append(e.held, m)
+			}
+		case <-deadline:
+			e.t.Fatal("no semantic tokens refresh")
+		}
+	}
+}
+
+func TestClangd_AMethodsColourOnceParsed(t *testing.T) {
+	// Arrange
+	e, root := session(t, "", map[string]string{
+		"main.cpp":    "#include \"inc/\nclass AShard { public: void OnTick(); };\nvoid AShard::OnTick() {}\n",
+		"inc/thing.h": "",
+		"inc/sub/x.h": "",
+	})
+	init := e.start()
+	main := filepath.Join(root, "main.cpp")
+
+	// Act
+	e.openFile(main, "cpp")
+	e.waitFor("textDocument/publishDiagnostics", main)
+	refresh := e.refresh()
+	tokens, _ := e.await2(3, fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":%q}}}`, uri(main)))
+
+	// Assert
+	if refresh["id"] == nil {
+		t.Errorf("the refresh is no request: %v", refresh)
+	}
+	legend := result(t, init)["capabilities"].(map[string]any)["semanticTokensProvider"].(map[string]any)["legend"].(map[string]any)
+	types := legend["tokenTypes"].([]any)
+	data := result(t, tokens)["data"].([]any)
+	line, char, found := 0, 0, false
+	for i := 0; i+4 < len(data); i += 5 {
+		dl, dc := int(data[i].(float64)), int(data[i+1].(float64))
+		if dl > 0 {
+			char = dc
+		} else {
+			char += dc
+		}
+		line += dl
+		found = found || (line == 2 && char == 13 && types[int(data[i+3].(float64))] == "method")
+	}
+	if !found {
+		t.Errorf("OnTick in void AShard::OnTick() is no method: %v", data)
 	}
 }
