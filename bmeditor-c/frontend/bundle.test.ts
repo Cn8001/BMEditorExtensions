@@ -33,7 +33,7 @@ function load(): Contributions {
 // manifest names, with the keywords it offers.
 const editorStyle = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.definitionKeyword], class: 'kw' },
-  { tag: [t.function(t.definition(t.variableName)), t.function(t.variableName)], class: 'fn' },
+  { tag: [t.function(t.definition(t.variableName)), t.function(t.variableName), t.function(t.propertyName)], class: 'fn' },
   { tag: [t.typeName, t.standard(t.typeName)], class: 'ty' },
   { tag: t.lineComment, class: 'cm' },
 ])
@@ -50,7 +50,9 @@ const doc = `#define LIMIT 10
 static const int limit = LIMIT;
 struct Point { int x; };
 UCLASS()
-class GAME_API AThing : public AActor { GENERATED_BODY() };
+class GAME_API AThing : public AActor { GENERATED_BODY() public: void OnTick(float D) override; ~AThing(); };
+void AThing::OnTick(float D) {}
+AThing::~AThing() {}
 int twice(int v) {
   if (v > limit) {
     return v;
@@ -93,10 +95,14 @@ describe('the built script', () => {
     expect(tagsAt('UCLASS')).toBeTruthy()
     expect(tagsAt('GENERATED_BODY')).toBeTruthy()
     expect(tagsAt('AActor')).toContain('ty')
+    // A method: declared in its class, and defined outside it.
+    expect(tagsAt('OnTick')).toContain('fn')
+    expect(tagsAt('::OnTick', 2)).toContain('fn')
+    expect(tagsAt('::~AThing', 2)).toContain('fn')
   })
 
   it('folds and indents by the syntax', () => {
-    const line = s.doc.line(7)
+    const line = s.doc.lineAt(doc.indexOf('int twice'))
     expect(foldable(s, line.from, line.to)).toEqual({ from: line.to, to: doc.lastIndexOf('}') })
     expect(getIndentation(s, doc.indexOf('return v;'))).toBe(4)
   })

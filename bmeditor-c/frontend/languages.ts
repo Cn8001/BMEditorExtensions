@@ -3,7 +3,7 @@ import { cppLanguage } from '@codemirror/lang-cpp'
 import { HighlightStyle, LanguageSupport, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, Prec, type Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { tags as t } from '@lezer/highlight'
+import { styleTags, tags as t } from '@lezer/highlight'
 import type { Tab } from '../bmext/bmeditor'
 import { api, store } from './api'
 import { inactiveRegions } from './inactive'
@@ -80,8 +80,16 @@ function cppColours(): Extension {
   )
 }
 
+// Lezer names a function only when its name stands alone, so a method
+// defined outside its class (void AShardGameMode::OnTick()) and one
+// declared in it (void OnTick() override;) stayed plain text.
+const methods = styleTags({
+  'FunctionDeclarator/ScopedIdentifier/Identifier FunctionDeclarator/ScopedIdentifier/DestructorName': t.function(t.definition(t.variableName)),
+  'FunctionDeclarator/FieldIdentifier FunctionDeclarator/DestructorName': t.function(t.definition(t.propertyName)),
+})
+
 const support = (): Extension => {
-  grammar ??= [Prec.high(new LanguageSupport(cppLanguage)), cppColours()]
+  grammar ??= [Prec.high(new LanguageSupport(cppLanguage.configure({ props: [methods] }))), cppColours()]
   return [grammar, includes, inactiveRegions]
 }
 
