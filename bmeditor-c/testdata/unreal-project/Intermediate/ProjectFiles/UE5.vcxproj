@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="BuiltWithUnrealBuildTool|x64">
+      <Configuration>BuiltWithUnrealBuildTool</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+  </PropertyGroup>
+  <PropertyGroup>
+    <NMakeIncludeSearchPath>..\..\Engine\Source\Runtime\Core\Public</NMakeIncludeSearchPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\Engine\Source\Runtime\Core\Private\Core.cpp" />
+    <ClInclude Include="..\..\Engine\Source\Runtime\Core\Public\CoreMinimal.h" />
+  </ItemGroup>
+</Project>

@@ -67,6 +67,10 @@ type Item struct {
 	Children []*Item      `json:"children,omitempty"`
 	Project  *ProjectInfo `json:"project,omitempty"`
 	Error    string       `json:"error,omitempty"`
+	// Deferred is a project whose files are read when it is opened
+	// (Unreal Engine's own, of tens of thousands): the frontend asks for
+	// them with the projectItems method.
+	Deferred bool `json:"deferred,omitempty"`
 }
 
 // ProjectInfo is what the Properties pane shows of a project in the active

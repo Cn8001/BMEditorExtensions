@@ -27,6 +27,7 @@ export interface Item {
   children?: Item[]
   project?: ProjectInfo
   error?: string
+  deferred?: boolean // its children come from projectItems when opened
 }
 
 export interface Solution {

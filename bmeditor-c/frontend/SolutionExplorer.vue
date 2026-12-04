@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
-import { api, label, loadWorkspace, openPath, regenerate, setConfiguration, setStartup, store, type Configuration } from './api'
+import { api, label, loadWorkspace, openPath, regenerate, setConfiguration, setStartup, store, type Configuration, type Item } from './api'
 import { debug, start } from './jobs'
 import Properties from './Properties.vue'
-import { expandable, pathTo, solutionTree, walk, type Node, type Row } from './tree'
+import { expandable, openDeferred, pathTo, solutionTree, walk, type Node, type Row } from './tree'
 
 // The Solution Explorer, as Visual Studio has it beside the files: the
 // configuration, the solution's folders, projects and filters, the startup
@@ -161,7 +161,10 @@ function click(n: Node) {
   select(n)
   if (expandable(n)) {
     if (open.has(n.id)) open.delete(n.id)
-    else open.add(n.id)
+    else {
+      open.add(n.id)
+      if (n.deferred) void openDeferred(n, () => api.call<{ items: Item[] }>('projectItems', { path: n.path }).then((r) => r.items ?? []), () => restart(loaded.value.length))
+    }
   } else if (n.path && (n.kind === 'file' || n.kind === 'error')) {
     void openPath(n.path)
   }

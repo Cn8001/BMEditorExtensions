@@ -50,6 +50,13 @@ type Provider interface {
 	Build(ws *model.Workspace, o Options, verb, target string) (model.Exec, error)
 }
 
+// Deferring is a provider with projects whose files are read only when
+// the Solution Explorer opens them (model.Item.Deferred).
+type Deferring interface {
+	// Items are the files of the deferred project at path.
+	Items(ctx context.Context, ws *model.Workspace, path string) ([]*model.Item, error)
+}
+
 // Pick is the provider for root: the one the settings name, else the one
 // that fits best. Ties go to the earlier in all.
 func Pick(root string, s settings.Settings, all []Provider) Provider {

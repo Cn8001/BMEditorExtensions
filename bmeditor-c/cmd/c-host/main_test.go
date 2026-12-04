@@ -284,3 +284,36 @@ func TestRun_ALibraryIsRefused(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestProjectItems_ReadsUnrealsEngineWhenOpened(t *testing.T) {
+	// Arrange
+	root, _ := filepath.Abs(filepath.Join("..", "..", "testdata", "unreal-project"))
+	b := connect(t, root, t.TempDir())
+	ws := call[workspaceAnswer](b, "workspace", nil)
+	var engine string
+	for _, f := range ws.Workspace.Solution.Items {
+		for _, p := range f.Children {
+			if p.Deferred {
+				engine = p.Path
+			}
+		}
+	}
+
+	// Act
+	got := call[struct {
+		Items []struct {
+			Name     string `json:"name"`
+			Children []struct {
+				Name string `json:"name"`
+			} `json:"children"`
+		} `json:"items"`
+	}](b, "projectItems", map[string]string{"path": engine})
+
+	// Assert
+	if engine == "" || len(got.Items) == 0 {
+		t.Fatalf("the engine %q, its items %+v", engine, got.Items)
+	}
+	if _, err := b.c.Call(t.Context(), "projectItems", map[string]string{"path": filepath.Join(root, "nope.vcxproj")}); err == nil {
+		t.Fatal("a project the solution does not defer answered")
+	}
+}

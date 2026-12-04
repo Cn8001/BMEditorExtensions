@@ -211,6 +211,26 @@ func register(s *host.Server, st *state) {
 		return st.open(ctx, s, root)
 	}))
 
+	// projectItems are the files of a project read only when it is opened
+	// in the Solution Explorer (Unreal Engine's own).
+	s.Handle("projectItems", handler(s, func(ctx context.Context, root string, p struct {
+		Path string `json:"path"`
+	}) (any, error) {
+		ws, prov, _, err := st.current(ctx, s, root)
+		if err != nil {
+			return nil, err
+		}
+		d, ok := prov.(provider.Deferring)
+		if !ok {
+			return nil, fmt.Errorf("%s reads every project when it opens", prov.ID())
+		}
+		items, err := d.Items(ctx, ws, p.Path)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": items}, nil
+	}))
+
 	// headers are the #include names to offer when clangd is missing.
 	s.Handle("headers", handler(s, func(_ context.Context, root string, p struct {
 		File   string `json:"file"`

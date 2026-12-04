@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"bmeditor-c/internal/compdb"
 	"bmeditor-c/internal/model"
@@ -36,6 +37,9 @@ func (Provider) Detect(root string) int {
 type loaded struct {
 	solution string // the .sln, or the lone .vcxproj
 	projects []*Project
+
+	mu       sync.Mutex
+	deferred map[string]*deferred // by lower-case path: Unreal's engine
 }
 
 func (Provider) Load(_ context.Context, root string, o provider.Options) (*model.Workspace, error) {
@@ -44,7 +48,7 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 		return nil, fmt.Errorf("no Visual Studio solution or C++ project in %s", root)
 	}
 	ws := &model.Workspace{System: "msbuild", Root: root, State: "ready"}
-	cache := &loaded{solution: path}
+	cache := &loaded{solution: path, deferred: map[string]*deferred{}}
 	ws.Cache = cache
 	var sln *Solution
 	if strings.EqualFold(filepath.Ext(path), ".sln") {
@@ -72,8 +76,13 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 	}
 
 	byGUID := map[string]*Project{}
+	isUnreal := unreal(sln)
 	for _, e := range sln.Projects() {
 		pc := sln.ProjectConfig(e, ws.Active.Label())
+		if isUnreal && engine(sln, e) {
+			cache.deferred[strings.ToLower(e.Path)] = &deferred{path: e.Path, configuration: pc.Configuration, solution: solutionPath}
+			continue
+		}
 		p, err := LoadProject(e.Path, Global{Configuration: pc.Configuration, SolutionPath: solutionPath})
 		if err != nil {
 			ws.Problems = append(ws.Problems, err.Error())
@@ -89,7 +98,7 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 	ws.Startup = provider.Startup(ws.Targets, o.Settings)
 	ws.Solution = &model.Solution{Path: sln.Path, Name: sln.Name}
 	for _, e := range sln.Top() {
-		ws.Solution.Items = append(ws.Solution.Items, item(sln, e, byGUID, ws.Active.Label()))
+		ws.Solution.Items = append(ws.Solution.Items, item(sln, e, byGUID, cache.deferred, ws.Active.Label()))
 	}
 	return ws, nil
 }
@@ -135,11 +144,11 @@ func target(p *Project) *model.Target {
 }
 
 // item is a solution entry as the Solution Explorer shows it.
-func item(s *Solution, e *Entry, byGUID map[string]*Project, config string) *model.Item {
+func item(s *Solution, e *Entry, byGUID map[string]*Project, later map[string]*deferred, config string) *model.Item {
 	if e.Folder {
 		it := &model.Item{Kind: model.KindFolder, Name: e.Name}
 		for _, c := range sorted(e.Children) {
-			it.Children = append(it.Children, item(s, c, byGUID, config))
+			it.Children = append(it.Children, item(s, c, byGUID, later, config))
 		}
 		for _, f := range e.Files {
 			it.Children = append(it.Children, &model.Item{Kind: model.KindFile, Name: filepath.Base(f), Path: f})
@@ -149,6 +158,11 @@ func item(s *Solution, e *Entry, byGUID map[string]*Project, config string) *mod
 	it := &model.Item{Kind: model.KindProject, Name: e.Name, Path: e.Path}
 	if !e.IsVC() {
 		it.Error = "not a C++ project"
+		return it
+	}
+	if later[strings.ToLower(e.Path)] != nil {
+		it.Deferred = true
+		it.Project = &model.ProjectInfo{Type: "Makefile", Built: s.ProjectConfig(e, config).Build}
 		return it
 	}
 	p := byGUID[e.GUID]

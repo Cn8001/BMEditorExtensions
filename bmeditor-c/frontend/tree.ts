@@ -18,6 +18,9 @@ export interface Node {
   target?: string // the target a project builds, for Build and Set as Startup
   children?: Node[]
   lazy?: () => Node[]
+  // deferred is a project whose files the backend reads when it is opened
+  // (Unreal Engine's own, tens of thousands of them): see openDeferred.
+  deferred?: boolean
   // files are a project's file paths, lower case, to look in before its
   // children are made.
   files?: string
@@ -38,7 +41,26 @@ export function kids(n: Node): Node[] {
 }
 
 export function expandable(n: Node): boolean {
-  return !!n.lazy || !!n.children?.length
+  return !!n.lazy || !!n.deferred || !!n.children?.length
+}
+
+// openDeferred fills a deferred project with what load answers, a row
+// saying it is loading meanwhile; changed is called as the rows change.
+export async function openDeferred(n: Node, load: () => Promise<Item[]>, changed: () => void) {
+  if (!n.deferred) return
+  n.deferred = false
+  n.children = [{ id: `${n.id}/loading`, label: 'Loading…', icon: 'loading', kind: 'file' }]
+  changed()
+  try {
+    const items = await load()
+    n.children = children(items, n.id)
+    n.files = filesOf(items).join('\n')
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    n.children = [{ id: `${n.id}/failed`, label: message, icon: 'warning', kind: 'error', title: message }]
+    n.deferred = true
+  }
+  changed()
 }
 
 const fileIcons: Record<string, string> = {
@@ -121,7 +143,11 @@ function node(it: Item, parent: string): Node {
         files: filesOf(it.children).join('\n'),
       }
       if (p && !p.built) n.detail = 'not built'
-      n.lazy = () => children(it.children, id)
+      if (it.deferred) {
+        n.deferred = true
+        n.files = ''
+        n.title += ' · its files are read when opened'
+      } else n.lazy = () => children(it.children, id)
       return n
     }
     case 'folder':

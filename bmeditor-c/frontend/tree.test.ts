@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kids, pathTo, rows, solutionTree, type Node, fileImage } from './tree'
+import { expandable, kids, openDeferred, pathTo, rows, solutionTree, type Node, fileImage } from './tree'
 import { solution } from './test/fake'
 import manifest from '../bmext.json'
 
@@ -34,6 +34,34 @@ describe('solutionTree', () => {
     expect(labels(kids(source))).toEqual(['engine/render', 'main.cpp'])
     expect(game.icon).toBe('terminal')
     expect(game.target).toBe('Game')
+  })
+
+  it('reads a deferred project’s files when it opens, as Unreal’s engine', async () => {
+    // Arrange
+    const ws = solution()
+    ws.solution!.items.push({ kind: 'project', name: 'UE5', path: '/ue/UE5.vcxproj', deferred: true, project: { id: '', type: 'Makefile', built: false } })
+    const engine = kids(solutionTree(ws)).find((n) => n.label === 'UE5')!
+    const seen: string[][] = []
+    let fail = true
+    const load = async () => {
+      if (fail) throw new Error('could not read UE5.vcxproj')
+      return [{ kind: 'filter' as const, name: 'Source', children: [{ kind: 'file' as const, name: 'Core.cpp', path: '/ue/Core.cpp' }] }]
+    }
+    const changed = () => seen.push(labels(kids(engine)))
+
+    // Act
+    const before = { expandable: expandable(engine), found: pathTo(solutionTree(ws), '/ue/Core.cpp') }
+    await openDeferred(engine, load, changed)
+    const failed = labels(kids(engine))
+    fail = false
+    await openDeferred(engine, load, changed)
+
+    // Assert
+    expect(before).toEqual({ expandable: true, found: null })
+    expect(failed).toEqual(['could not read UE5.vcxproj'])
+    expect(seen).toEqual([['Loading…'], ['could not read UE5.vcxproj'], ['Loading…'], ['Source']])
+    expect(engine.files).toBe('/ue/core.cpp')
+    expect(labels(kids(kids(engine)[0]))).toEqual(['Core.cpp'])
   })
 
   it('marks a project it could not read', () => {
