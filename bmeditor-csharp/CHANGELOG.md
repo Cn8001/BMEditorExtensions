@@ -11,6 +11,12 @@ has a section here.
   A solution with no project yet still opens as C#.
 - From BMEditor 0.1.10, a .sln with C# projects opens as C# even when
   another extension also claims .sln files.
+- The C# server's colours (classes, methods, fields, constants, events)
+  come once it has loaded the solution; before, C# kept the grammar's
+  colours until it was edited.
+- Snippets and Unity messages are no longer offered in comments and
+  strings, and a `/*` comment no longer stops the highlighting.
+- A folder with one .csproj and no solution opens in csharp-ls.
 
 ## 0.1.7
 
