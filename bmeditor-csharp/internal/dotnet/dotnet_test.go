@@ -119,6 +119,10 @@ func TestCandidates_LeaveOutSolutionsOfOtherLanguages(t *testing.T) {
 		"New.sln":    "Microsoft Visual Studio Solution File, Format Version 12.00\r\nGlobal\r\nEndGlobal\r\n",
 		"Cpp.slnx":   `<Solution><Project Path="Game/Game.vcxproj" /></Solution>`,
 		"Tools.slnx": `<Solution><Project Path="Tools/Tools.csproj" /></Solution>`,
+		// Unreal's: the engine's build tools, outside the game's folder.
+		"Automation_Game.sln":  "Project(\"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}\") = \"AutomationTool\", \"..\\..\\Program Files\\Epic Games\\UE_5.8\\Engine\\Source\\Programs\\AutomationTool\\AutomationTool.csproj\", \"{3}\"\r\nEndProject\r\n",
+		"Automation_Game.slnx": `<Solution><Project Path="../../Program Files/Epic Games/UE_5.8/Engine/Source/Programs/AutomationTool/AutomationTool.csproj" /></Solution>`,
+		"Elsewhere.sln":        "Project(\"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}\") = \"Lib\", \"C:\\Shared\\Lib.csproj\", \"{4}\"\r\nEndProject\r\n",
 	}
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {

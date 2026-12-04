@@ -242,9 +242,13 @@ func Find(dir string) []string {
 	return out
 }
 
-// holdsCSharp says whether a solution is C#'s: it names a .csproj, or no
-// project yet (dotnet new sln). One of C++ projects alone is not. One it
-// cannot read is given the benefit of the doubt.
+var csprojPath = regexp.MustCompile(`"([^"]+\.csproj)"`)
+
+// holdsCSharp says whether a solution is C#'s: it names a .csproj in its
+// own folder, or no project yet (dotnet new sln). One of C++ projects alone
+// is not, nor Unreal's Automation_<Game>.sln, whose C# projects are the
+// engine's build tools under its install. One it cannot read is given the
+// benefit of the doubt.
 func holdsCSharp(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -254,7 +258,28 @@ func holdsCSharp(path string) bool {
 	head, _ := io.ReadAll(io.LimitReader(f, 4<<20))
 	text := bytes.ToLower(head)
 	projects := bytes.Contains(text, []byte("project(")) || bytes.Contains(text, []byte("<project "))
-	return !projects || bytes.Contains(text, []byte(".csproj"))
+	if !projects {
+		return true
+	}
+	dir := filepath.Dir(path)
+	for _, m := range csprojPath.FindAllSubmatch(head, -1) {
+		if inside(dir, string(m[1])) {
+			return true
+		}
+	}
+	return false
+}
+
+// inside says whether a project path as a solution writes it (relative, with
+// either slash) lies under the solution's folder.
+func inside(dir, project string) bool {
+	project = strings.ReplaceAll(project, `\`, "/")
+	// A drive letter is another place, whatever the OS reading it.
+	if filepath.IsAbs(project) || (len(project) > 1 && project[1] == ':') || strings.HasPrefix(project, "/") {
+		return false
+	}
+	rel, err := filepath.Rel(dir, filepath.Join(dir, filepath.FromSlash(project)))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func named(path, dir string) bool {
