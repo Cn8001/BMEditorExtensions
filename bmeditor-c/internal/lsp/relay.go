@@ -86,6 +86,7 @@ type relay struct {
 	crashes    []time.Time
 	dead       bool          // clangd stopped too often: requests are refused
 	installing bool          // clangd is being installed
+	set        chan struct{} // closed when the editor's initialized comes
 	done       chan struct{} // closed when serve returns
 	closed     bool
 }
@@ -95,7 +96,7 @@ func key(id json.RawMessage) string { return string(id) }
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
-	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, done: make(chan struct{})}
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
 	r.gen = 1
 	if o.install != nil {
@@ -117,6 +118,15 @@ func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
 	if o.prepare != nil {
 		go func() {
 			if !o.prepare() {
+				return
+			}
+			// Not before the editor is set up: a restart fails what clangd
+			// owes, and a failed initialize is a server the editor never
+			// asks again. A small folder's database is written before
+			// clangd has answered it.
+			select {
+			case <-r.set:
+			case <-r.done:
 				return
 			}
 			r.mu.Lock()
@@ -224,6 +234,9 @@ func (r *relay) fromEditor(body []byte) {
 			return // the replay after the restart sends the documents as they are
 		}
 		if m.Method == "initialized" {
+			if r.inited == nil {
+				close(r.set)
+			}
 			r.inited = body
 			if !r.ready {
 				return // the replay sends it

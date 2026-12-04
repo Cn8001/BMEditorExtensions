@@ -480,3 +480,34 @@ func TestServe_NoDatabaseWrittenNoRestart(t *testing.T) {
 		t.Fatal("clangd started again without a new database")
 	}
 }
+
+func TestServe_ADatabaseWrittenAtOnceLeavesInitializeAnswered(t *testing.T) {
+	// Arrange: a small folder's database is written before clangd answers
+	// the editor's initialize.
+	o := options{launch: fake, prepare: func() bool { return true }}
+	e := openWith(t, o, initialize)
+
+	// Act
+	init := e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+	var after map[string]any
+	for id := 2; ; id++ {
+		m, _ := e.await2(id, hover(id, "file:///w/a.cpp"))
+		if strings.Contains(e.log.String(), "compilation database is written") {
+			if r, ok := m["result"].(map[string]any); ok && r["open"] == float64(1) {
+				after = r
+				break
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Assert: the editor's initialize got clangd's answer, not an error,
+	// and the restarted clangd has the document.
+	if init["error"] != nil || init["result"] == nil {
+		t.Fatalf("initialize was answered %v", init)
+	}
+	if after["text"] != "int a;" {
+		t.Fatalf("after the database %v", after)
+	}
+}
