@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"bmeditor-c/internal/model"
 	"bmeditor-c/internal/provider"
 	"bmeditor-c/internal/settings"
 )
@@ -32,4 +33,21 @@ func TestRealSolution(t *testing.T) {
 	}
 	db, _ := json.Marshal(cmds)
 	t.Logf("load %v, workspace %d KB, %d commands (%d KB) in %v", loaded, len(tree)>>10, len(cmds), len(db)>>10, time.Since(start))
+	var walk func([]*model.Item)
+	walk = func(items []*model.Item) {
+		for _, it := range items {
+			walk(it.Children)
+			if !it.Deferred {
+				continue
+			}
+			start := time.Now()
+			got, err := Provider{}.Items(t.Context(), ws, it.Path)
+			if err != nil {
+				t.Fatalf("%s: %v", it.Name, err)
+			}
+			raw, _ := json.Marshal(got)
+			t.Logf("opening %s: %d items (%d KB) in %v", it.Name, len(got), len(raw)>>10, time.Since(start))
+		}
+	}
+	walk(ws.Solution.Items)
 }

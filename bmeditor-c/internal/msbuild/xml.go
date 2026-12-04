@@ -33,6 +33,10 @@ func parseXML(r io.Reader) (*node, error) {
 	dec.Strict = false
 	root := &node{Name: "#document"}
 	stack := []*node{root}
+	// texts gathers each open element's text: the indentation between the
+	// many items of an Unreal project's filters, joined with +=, took
+	// seconds.
+	texts := [][]byte{nil}
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -50,12 +54,15 @@ func parseXML(r io.Reader) (*node, error) {
 			}
 			top.Children = append(top.Children, n)
 			stack = append(stack, n)
+			texts = append(texts, nil)
 		case xml.EndElement:
 			if len(stack) > 1 {
+				top.Text = string(texts[len(texts)-1])
 				stack = stack[:len(stack)-1]
+				texts = texts[:len(texts)-1]
 			}
 		case xml.CharData:
-			top.Text += string(t)
+			texts[len(texts)-1] = append(texts[len(texts)-1], t...)
 		}
 	}
 	for _, c := range root.Children {
