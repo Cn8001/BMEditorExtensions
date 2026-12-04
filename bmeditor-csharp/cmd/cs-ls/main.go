@@ -124,8 +124,9 @@ func run() error {
 	}
 	fmt.Fprintf(os.Stderr, "cs-ls: %s on %s\n", path, orNone(sln))
 	relayed := make(chan struct{})
+	c := newColours(first)
 	go func() {
-		relay(out, os.Stdout, srv)
+		relay(out, os.Stdout, srv, c)
 		close(relayed)
 	}()
 	if err := writeFrame(in, first); err != nil {
@@ -134,7 +135,7 @@ func run() error {
 	go func() {
 		defer in.Close()
 		if srv.open == nil || (sln == "" && len(projects) == 0) {
-			_, _ = io.Copy(in, r)
+			pass(r, in)
 			return
 		}
 		// Pass messages one by one until initialized, then open the
@@ -156,7 +157,7 @@ func run() error {
 				break
 			}
 		}
-		_, _ = io.Copy(in, r)
+		pass(r, in)
 	}()
 	<-relayed
 	return cmd.Wait()
@@ -166,7 +167,7 @@ func run() error {
 // what it says to the user (window/showMessage) and its warnings and
 // errors (window/logMessage) on stderr too, which the editor shows in
 // Output: a solution that does not load is otherwise easy to miss.
-func relay(from io.Reader, to io.Writer, srv server) {
+func relay(from io.Reader, to io.Writer, srv server, c *colours) {
 	r := bufio.NewReaderSize(from, 64<<10)
 	hinted := false
 	for {
@@ -174,7 +175,11 @@ func relay(from io.Reader, to io.Writer, srv server) {
 		if err != nil {
 			return
 		}
+		body, then := c.fromServer(body)
 		if writeFrame(to, body) != nil {
+			return
+		}
+		if then != nil && writeFrame(to, then) != nil {
 			return
 		}
 		var m struct {
@@ -196,6 +201,23 @@ func relay(from io.Reader, to io.Writer, srv server) {
 			fmt.Fprintln(os.Stderr, "cs-ls: the solution did not load, so there is no completion beyond words. "+
 				"A csharp-ls built for another .NET SDK fails like this (a TypeLoadException in Microsoft.Build): "+
 				"install the newest .NET SDK and run dotnet tool update -g csharp-ls.")
+		}
+	}
+}
+
+// pass sends the editor's messages to the server, all but its answers to
+// cs-ls's own requests.
+func pass(from *bufio.Reader, to io.Writer) {
+	for {
+		body, err := readFrame(from)
+		if err != nil {
+			return
+		}
+		if ours(body) {
+			continue
+		}
+		if writeFrame(to, body) != nil {
+			return
 		}
 	}
 }

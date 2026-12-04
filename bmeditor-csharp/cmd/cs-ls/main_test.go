@@ -139,7 +139,7 @@ func TestRelay_PutsWhatTheServerSaysOnStderr(t *testing.T) {
 	os.Stderr = w
 
 	// Act
-	relay(from, &to, servers[0])
+	relay(from, &to, servers[0], nil)
 	os.Stderr = saved
 	w.Close()
 	stderr, _ := io.ReadAll(r)
@@ -161,3 +161,86 @@ func TestRelay_PutsWhatTheServerSaysOnStderr(t *testing.T) {
 		t.Errorf("stderr = %s", s)
 	}
 }
+
+func TestColours_StandardNamesAndARefreshOncePerFile(t *testing.T) {
+	// Arrange: csharp-ls' legend, then diagnostics for two files.
+	c := newColours([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"semanticTokens":{"refreshSupport":true}}}}}`))
+	from := strings.NewReader(
+		frame(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{"capabilities": map[string]any{"semanticTokensProvider": map[string]any{
+			"legend": map[string]any{"tokenTypes": []string{"class", "field", "constant", "event", "method"}, "tokenModifiers": []string{"static"}}, "full": true,
+		}}}}) +
+			frame(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": map[string]any{"uri": "file:///a.cs", "diagnostics": []any{}}}) +
+			frame(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": map[string]any{"uri": "file:///a.cs", "diagnostics": []any{}}}) +
+			frame(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": map[string]any{"uri": "file:///b.cs", "diagnostics": []any{}}}))
+	var to bytes.Buffer
+
+	// Act
+	relay(from, &to, servers[0], c)
+
+	// Assert
+	r := bufio.NewReader(&to)
+	var got []string
+	for {
+		body, err := readFrame(r)
+		if err != nil {
+			break
+		}
+		var m struct {
+			ID     any    `json:"id"`
+			Method string `json:"method"`
+			Result struct {
+				Capabilities struct {
+					SemanticTokensProvider struct {
+						Legend struct {
+							TokenTypes []string `json:"tokenTypes"`
+						} `json:"legend"`
+					} `json:"semanticTokensProvider"`
+				} `json:"capabilities"`
+			} `json:"result"`
+		}
+		_ = json.Unmarshal(body, &m)
+		if m.Method == "" {
+			got = append(got, strings.Join(m.Result.Capabilities.SemanticTokensProvider.Legend.TokenTypes, ","))
+		} else {
+			got = append(got, m.Method)
+		}
+	}
+	want := "class,property,enumMember,property,method textDocument/publishDiagnostics workspace/semanticTokens/refresh " +
+		"textDocument/publishDiagnostics textDocument/publishDiagnostics workspace/semanticTokens/refresh"
+	if strings.Join(got, " ") != want {
+		t.Errorf("the editor got\n%s\nwant\n%s", strings.Join(got, " "), want)
+	}
+}
+
+func TestColours_NoRefreshForAnEditorThatCannot(t *testing.T) {
+	c := newColours([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	_, then := c.fromServer([]byte(`{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///a.cs","diagnostics":[]}}`))
+	if then != nil {
+		t.Errorf("refresh %s", then)
+	}
+}
+
+func TestPass_KeepsTheEditorsAnswersToCsLsFromTheServer(t *testing.T) {
+	in := frame(map[string]any{"jsonrpc": "2.0", "id": "bmeditor-tokens-1", "result": nil}) +
+		frame(map[string]any{"jsonrpc": "2.0", "id": "s7", "result": nil}) +
+		frame(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": map[string]any{}})
+	var out bytes.Buffer
+	pass(bufio.NewReader(strings.NewReader(in)), &out)
+	r := bufio.NewReader(&out)
+	var ids []string
+	for {
+		body, err := readFrame(r)
+		if err != nil {
+			break
+		}
+		var m struct {
+			ID json.RawMessage `json:"id"`
+		}
+		_ = json.Unmarshal(body, &m)
+		ids = append(ids, string(m.ID))
+	}
+	if strings.Join(ids, " ") != `"s7" 3` {
+		t.Errorf("the server got %v", ids)
+	}
+}
+
