@@ -41,6 +41,8 @@ type options struct {
 	// prepare, when set, runs beside clangd's start; when it answers true
 	// (it wrote the compilation database) clangd starts again to read it.
 	prepare func() bool
+	// parseAfter is how long a parse runs before the status bar shows it.
+	parseAfter time.Duration
 }
 
 // message is any JSON-RPC message, read as far as routing needs.
@@ -75,27 +77,30 @@ type relay struct {
 	out *frame.Writer
 	o   options
 
-	mu         sync.Mutex
-	clangd     *clangd
-	gen        int
-	init       []byte // the initialize request, rewritten
-	inited     []byte // the editor's initialized notification
-	docs       docs
-	pending    map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
-	completing map[string]bool            // which of them are completions
-	refreshes  bool                       // the editor asks for semantic tokens again when told to
-	refreshed  int                        // refresh requests sent
-	asks       map[string]bool            // clangd's requests the editor owes an answer
-	parsing    map[string]bool            // documents whose parse the status bar shows
-	ready      bool                       // the clangd of this generation is initialized
-	queue      [][]byte                   // the editor's messages held until it is
-	shutdown   bool                       // the editor asked clangd to shut down
-	crashes    []time.Time
-	dead       bool          // clangd stopped too often: requests are refused
-	installing bool          // clangd is being installed
-	set        chan struct{} // closed when the editor's initialized comes
-	done       chan struct{} // closed when serve returns
-	closed     bool
+	mu           sync.Mutex
+	clangd       *clangd
+	gen          int
+	init         []byte // the initialize request, rewritten
+	inited       []byte // the editor's initialized notification
+	docs         docs
+	pending      map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
+	completing   map[string]bool            // which of them are completions
+	refreshes    bool                       // the editor asks for semantic tokens again when told to
+	refreshed    int                        // refresh requests sent
+	asks         map[string]bool            // clangd's requests the editor owes an answer
+	parsing      map[string]bool            // documents whose parse the status bar shows
+	pendingParse map[string]int             // documents whose parse shows once parseAfter has passed, by turn
+	parseStates  map[string]string          // what clangd last said it does with a document
+	parseTurn    int
+	ready        bool     // the clangd of this generation is initialized
+	queue        [][]byte // the editor's messages held until it is
+	shutdown     bool     // the editor asked clangd to shut down
+	crashes      []time.Time
+	dead         bool          // clangd stopped too often: requests are refused
+	installing   bool          // clangd is being installed
+	set          chan struct{} // closed when the editor's initialized comes
+	done         chan struct{} // closed when serve returns
+	closed       bool
 }
 
 func key(id json.RawMessage) string { return string(id) }
@@ -103,7 +108,7 @@ func key(id json.RawMessage) string { return string(id) }
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
-	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]bool{}, asks: map[string]bool{}, parsing: map[string]bool{}, set: make(chan struct{}), done: make(chan struct{})}
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]bool{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
 	r.refreshes = refreshes(first)
 	r.gen = 1
@@ -329,7 +334,9 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 // a file's includes, with no colours or completion meanwhile, and its
 // background index's progress said nothing of it. What clangd runs on a
 // parsed file (a hover, its colours) is not shown, or the bar would flicker
-// with every request. The lock is held.
+// with every request. Nor is a parse shorter than parseAfter: clangd parses
+// the file again after every key, and the bar spun with each. The lock is
+// held.
 func (r *relay) fileStatus(params json.RawMessage) {
 	var p struct {
 		URI   string `json:"uri"`
@@ -342,17 +349,46 @@ func (r *relay) fileStatus(params json.RawMessage) {
 		r.endParse(p.URI)
 		return
 	}
-	value := map[string]any{"kind": "report", "message": p.State}
-	if !r.parsing[p.URI] {
-		r.parsing[p.URI] = true
-		value = map[string]any{"kind": "begin", "title": fileName(p.URI), "message": p.State, "cancellable": false}
+	if r.parsing[p.URI] {
+		if r.parseStates[p.URI] != p.State {
+			r.parseStates[p.URI] = p.State
+			r.parseProgress(p.URI, map[string]any{"kind": "report", "message": p.State})
+		}
+		return
 	}
-	r.parseProgress(p.URI, value)
+	r.parseStates[p.URI] = p.State
+	if r.o.parseAfter <= 0 {
+		r.showParse(p.URI)
+		return
+	}
+	if _, waiting := r.pendingParse[p.URI]; waiting {
+		return
+	}
+	r.parseTurn++
+	turn, uri := r.parseTurn, p.URI
+	r.pendingParse[uri] = turn
+	time.AfterFunc(r.o.parseAfter, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.pendingParse[uri] != turn || r.closed {
+			return // it ended meanwhile
+		}
+		delete(r.pendingParse, uri)
+		r.showParse(uri)
+	})
+}
+
+// showParse begins the progress of a document's parse; the lock is held.
+func (r *relay) showParse(uri string) {
+	r.parsing[uri] = true
+	r.parseProgress(uri, map[string]any{"kind": "begin", "title": fileName(uri), "message": r.parseStates[uri], "cancellable": false})
 }
 
 // endParse ends the progress of a document's parse, if it shows; the lock
 // is held.
 func (r *relay) endParse(uri string) {
+	delete(r.pendingParse, uri)
+	delete(r.parseStates, uri)
 	if !r.parsing[uri] {
 		return
 	}
@@ -365,6 +401,8 @@ func (r *relay) endParses() {
 	for uri := range r.parsing {
 		r.endParse(uri)
 	}
+	clear(r.pendingParse)
+	clear(r.parseStates)
 }
 
 func (r *relay) parseProgress(uri string, value map[string]any) {

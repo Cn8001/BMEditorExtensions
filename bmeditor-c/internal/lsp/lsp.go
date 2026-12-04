@@ -50,7 +50,7 @@ func Run() error {
 		_ = refuse(out, first, err.Error())
 		return err
 	}
-	o := options{log: os.Stderr}
+	o := options{log: os.Stderr, parseAfter: time.Second}
 	launch := func() (*exec.Cmd, error) {
 		// Settings are read at every start, so a restart takes new ones.
 		s := settings.Load(data, root)

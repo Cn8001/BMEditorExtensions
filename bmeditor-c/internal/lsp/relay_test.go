@@ -684,3 +684,30 @@ func TestServe_ShowsAnOpenDocumentsParseAsProgress(t *testing.T) {
 		t.Fatalf("closing the document: %v, want %v", got, want)
 	}
 }
+
+func TestServe_AShortParseDoesNotShow(t *testing.T) {
+	// Arrange: clangd parses the file again after every key.
+	e := openWith(t, options{launch: fake, parseAfter: 100 * time.Millisecond}, initialize)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+	token := "bmeditor-clangd-parse file:///w/a.cpp"
+
+	// Act
+	_, quick := e.await2(2, fileTest(2, "test/parse", "file:///w/a.cpp"))
+	time.Sleep(300 * time.Millisecond)
+	_, afterQuick := e.await2(3, hover(3, "file:///w/a.cpp"))
+	_, slow := e.await2(4, fileTest(4, "test/parsing", "file:///w/a.cpp"))
+	time.Sleep(300 * time.Millisecond)
+	_, afterSlow := e.await2(5, hover(5, "file:///w/a.cpp"))
+
+	// Assert
+	if got := parseProgress(t, append(quick, afterQuick...)); len(got) != 0 {
+		t.Fatalf("a parse that ended at once showed: %v", got)
+	}
+	if got := parseProgress(t, slow); len(got) != 0 {
+		t.Fatalf("a parse showed before parseAfter: %v", got)
+	}
+	if got, want := parseProgress(t, afterSlow), []string{token + " begin a.cpp"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a parse still running after parseAfter: %v, want %v", got, want)
+	}
+}
