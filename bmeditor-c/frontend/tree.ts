@@ -10,6 +10,7 @@ export interface Node {
   label: string
   icon: string
   image?: string // a picture of the extension's, in place of the codicon
+  spin?: boolean // the icon turns: work under way
   kind: 'solution' | 'folder' | 'project' | 'filter' | 'file' | 'error'
   path?: string
   detail?: string
@@ -49,7 +50,7 @@ export function expandable(n: Node): boolean {
 export async function openDeferred(n: Node, load: () => Promise<Item[]>, changed: () => void) {
   if (!n.deferred) return
   n.deferred = false
-  n.children = [{ id: `${n.id}/loading`, label: 'Loading…', icon: 'loading', kind: 'file' }]
+  n.children = [{ id: `${n.id}/loading`, label: 'Loading…', icon: 'loading', spin: true, kind: 'file' }]
   changed()
   try {
     const items = await load()

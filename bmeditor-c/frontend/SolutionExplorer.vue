@@ -287,7 +287,7 @@ defineExpose({ entries, menu, open, rows: loaded })
         >
           <i class="chevron codicon" :class="expandable(r.node) ? (r.open ? 'codicon-chevron-down' : 'codicon-chevron-right') : ''" />
           <img v-if="r.node.image" class="icon" :src="api.base + r.node.image" alt="" />
-          <i v-else class="codicon" :class="'codicon-' + r.node.icon" />
+          <i v-else class="codicon" :class="['codicon-' + r.node.icon, { 'codicon-modifier-spin': r.node.spin }]" />
           <span class="label">{{ r.node.label }}</span>
           <span v-if="r.node.detail" class="detail">{{ r.node.detail }}</span>
         </div>

@@ -47,7 +47,11 @@ describe('solutionTree', () => {
       if (fail) throw new Error('could not read UE5.vcxproj')
       return [{ kind: 'filter' as const, name: 'Source', children: [{ kind: 'file' as const, name: 'Core.cpp', path: '/ue/Core.cpp' }] }]
     }
-    const changed = () => seen.push(labels(kids(engine)))
+    const spins: boolean[] = []
+    const changed = () => {
+      seen.push(labels(kids(engine)))
+      spins.push(kids(engine).some((n) => n.spin))
+    }
 
     // Act
     const before = { expandable: expandable(engine), found: pathTo(solutionTree(ws), '/ue/Core.cpp') }
@@ -60,6 +64,7 @@ describe('solutionTree', () => {
     expect(before).toEqual({ expandable: true, found: null })
     expect(failed).toEqual(['could not read UE5.vcxproj'])
     expect(seen).toEqual([['Loading…'], ['could not read UE5.vcxproj'], ['Loading…'], ['Source']])
+    expect(spins).toEqual([true, false, true, false]) // the loading row's icon turns
     expect(engine.files).toBe('/ue/core.cpp')
     expect(labels(kids(kids(engine)[0]))).toEqual(['Core.cpp'])
   })
