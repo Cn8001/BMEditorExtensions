@@ -153,10 +153,15 @@ func msvcStandard(std string) string {
 
 // Write puts the commands in dir/compile_commands.json, and leaves the file
 // alone when it would not change, so clangd does not reload for nothing.
-// It answers whether the file changed.
+// It answers whether the file changed. Long commands' flags go in response
+// files beside it (rsp.go).
 func Write(dir string, cmds []model.Command) (bool, error) {
 	if cmds == nil {
 		cmds = []model.Command{}
+	}
+	cmds, files := factor(dir, cmds)
+	if err := writeFlags(dir, files); err != nil {
+		return false, err
 	}
 	raw, err := json.MarshalIndent(cmds, "", "  ")
 	if err != nil {

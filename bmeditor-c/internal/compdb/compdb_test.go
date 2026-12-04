@@ -112,8 +112,9 @@ func TestSplitCommand_KeepsWindowsPaths(t *testing.T) {
 }
 
 func TestCompilers_AreTheAbsoluteOnesOnce(t *testing.T) {
-	cmds := []model.Command{{Arguments: []string{"/opt/arm/bin/arm-none-eabi-gcc"}}, {Arguments: []string{"clang"}}, {Arguments: []string{"/opt/arm/bin/arm-none-eabi-gcc"}}}
-	if got := Compilers(cmds); !reflect.DeepEqual(got, []string{"/opt/arm/bin/arm-none-eabi-gcc"}) {
+	gcc, _ := filepath.Abs(filepath.Join("opt", "arm", "bin", "arm-none-eabi-gcc"))
+	cmds := []model.Command{{Arguments: []string{gcc}}, {Arguments: []string{"clang"}}, {Arguments: []string{gcc}}}
+	if got := Compilers(cmds); !reflect.DeepEqual(got, []string{gcc}) {
 		t.Fatalf("got %q", got)
 	}
 }
