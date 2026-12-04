@@ -272,7 +272,7 @@ func (e *editor) refresh() map[string]any {
 	}
 }
 
-func TestClangd_AMethodsColourOnceParsed(t *testing.T) {
+func TestClangd_IncludeNamesAndAMethodsColour(t *testing.T) {
 	// Arrange
 	e, root := session(t, "", map[string]string{
 		"main.cpp":    "#include \"inc/\nclass AShard { public: void OnTick(); };\nvoid AShard::OnTick() {}\n",
@@ -286,11 +286,28 @@ func TestClangd_AMethodsColourOnceParsed(t *testing.T) {
 	e.openFile(main, "cpp")
 	e.waitFor("textDocument/publishDiagnostics", main)
 	refresh := e.refresh()
+	completion, _ := e.await2(2, request(2, "textDocument/completion", main, 0, 14))
 	tokens, _ := e.await2(3, fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":%q}}}`, uri(main)))
 
 	// Assert
 	if refresh["id"] == nil {
 		t.Errorf("the refresh is no request: %v", refresh)
+	}
+	items := map[string]string{}
+	raw, _ := json.Marshal(completion["result"])
+	var list struct {
+		Items []struct {
+			Label  string  `json:"label"`
+			Kind   float64 `json:"kind"`
+			Detail string  `json:"detail"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(raw, &list)
+	for _, it := range list.Items {
+		items[it.Label] = fmt.Sprintf("%v %s", it.Kind, it.Detail)
+	}
+	if items["thing.h"] != "17 header" || items["sub/"] != "19 folder" {
+		t.Errorf("include names %v", items)
 	}
 	legend := result(t, init)["capabilities"].(map[string]any)["semanticTokensProvider"].(map[string]any)["legend"].(map[string]any)
 	types := legend["tokenTypes"].([]any)

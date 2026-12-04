@@ -68,6 +68,10 @@ func fakeClangd() {
 		case "test/hover":
 			uri := p.TextDocument.URI
 			reply(m.ID, map[string]any{"pid": os.Getpid(), "text": texts[uri], "version": versions[uri], "answers": answers, "open": len(texts)})
+		case "textDocument/completion":
+			_ = out.Write([]byte(`{"jsonrpc":"2.0","id":` + string(m.ID) + `,"result":{"isIncomplete":false,"items":[` +
+				`{"label":"Actor.h\"","kind":17,"insertText":"Actor.h\""},{"label":"Components/","kind":17,"insertText":"Components/"},` +
+				`{"label":"vector>","kind":17},{"label":"x","kind":6,"detail":"int","insertText":"x"}]}}`))
 		case "test/diagnose": // clangd has parsed the document, twice
 			for range 2 {
 				_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"` + p.TextDocument.URI + `","diagnostics":[]}}`))
@@ -525,6 +529,27 @@ func TestServe_ADatabaseWrittenAtOnceLeavesInitializeAnswered(t *testing.T) {
 	}
 	if after["text"] != "int a;" {
 		t.Fatalf("after the database %v", after)
+	}
+}
+
+func TestServe_IncludeNamesReadAsVisualStudios(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", "#include \""))
+
+	// Act
+	got, _ := e.await2(2, `{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///w/a.cpp"},"position":{"line":0,"character":10}}}`)
+
+	// Assert
+	var shown []string
+	for _, it := range result(t, got)["items"].([]any) {
+		i := it.(map[string]any)
+		shown = append(shown, fmt.Sprintf("%v|%v|%v|%v", i["label"], i["kind"], i["detail"], i["insertText"]))
+	}
+	want := `Actor.h|17|header|Actor.h" Components/|19|folder|Components/ vector|17|header|vector> x|6|int|x`
+	if strings.Join(shown, " ") != want {
+		t.Fatalf("items\n%s\nwant\n%s", strings.Join(shown, " "), want)
 	}
 }
 
