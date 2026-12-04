@@ -78,6 +78,7 @@ the repository itself is the extension.
   "version": "0.1.0",
   "description": "C and its headers.",
   "icon": "icon.svg",
+  "engines": { "bmeditor": ">=0.1.10" },
   "languages": [
     {
       "id": "c",
@@ -105,6 +106,7 @@ the repository itself is the extension.
       "text": "A main.c and a Makefile.",
       "folder": "hello",
       "detect": ["*.c"],
+      "detectIf": [{ "glob": "*.sln", "contains": "8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942" }],
       "template": "templates/c",
       "open": ["main.c"],
       "settings": {}
@@ -130,13 +132,17 @@ the repository itself is the extension.
 ```
 
 - `name`: lower-case letters, digits and dashes; the install folder's name.
+- `engines.bmeditor`: the editor versions the extension needs (`>=0.1.10`,
+  `>0.1.9`, `0.1.10`). An older editor lists it but does not load it.
 - `languages[].grammar`: one the editor carries: c, cpp, csharp, java,
   kotlin, scala, dart, objectivec, rust, python, javascript, typescript,
   lua, ruby, swift, cmake, shell, yaml, toml, sql. A script can bring its own.
 - `languages[].server.command`: a program on PATH, or `./bin/name` inside
   the extension (found as `bin/name-GOOS-GOARCH[.exe]`, then `bin/name`).
   The editor's LSP client does the rest: completion, hover, go to
-  definition, usages, rename, diagnostics, quick fixes, inlay hints.
+  definition, usages, rename, diagnostics, quick fixes, inlay hints, and
+  Shift+Alt+F when the server formats. Languages of one extension with the
+  same command share one server process (BMEditor 0.1.10).
 - `debuggers`: a Debug Adapter Protocol program. `transport` is stdio (the
   default) or tcp, where `{port}` in the command becomes a free port the
   editor connects to. `prepare` runs before each session (to build);
@@ -155,6 +161,10 @@ the repository itself is the extension.
   dot, green when on (BMEditor 0.1.7; older ones show a checkbox).
 - `projectKinds[].template`: a folder copied into a new project; `{{name}}`
   in a file becomes the project's name. `settings` are the new project's.
+- `projectKinds[].detect` are globs that make a folder this kind;
+  `detectIf` look inside a top-level file, and every kind's are tried
+  before any kind's `detect`, so a C++ solution and a C# one go to the
+  right extension (BMEditor 0.1.10; older ones use `detect` alone).
 - Every path stays inside the extension; a manifest that points outside it
   is refused.
 
@@ -204,3 +214,9 @@ export default function activate(api: ExtensionAPI) {
 
 Keep the editor's versions of vue and @codemirror/* in devDependencies, for
 types and the Vue compiler.
+
+`bmeditor.d.ts` says which editor each part of the API needs; one an older
+editor lacks is `undefined` there. From BMEditor 0.1.10, `api.debug.start`
+starts a debug session from launch arguments the script computes,
+`api.lsp.request` and `api.lsp.on` reach a language's server, and
+`formatOnSave` in `register` formats a tab before it is saved.
