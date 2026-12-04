@@ -17,6 +17,8 @@ has a section here.
 - Snippets and Unity messages are no longer offered in comments and
   strings, and a `/*` comment no longer stops the highlighting.
 - A folder with one .csproj and no solution opens in csharp-ls.
+- In a narrow Explorer the assembly graph's legend sits below the graph
+  instead of over the names of its lowest assemblies.
 
 ## 0.1.7
 

@@ -278,23 +278,27 @@ function refLabel(r: { raw: string; name?: string; status: string }) {
       <button title="Read again" @click="loadAssemblies()"><i class="codicon codicon-refresh" :class="{ 'codicon-modifier-spin': store.busy.assemblies }" /></button>
     </div>
     <div class="body">
-      <div ref="box" class="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @wheel.prevent="wheel">
-        <p v-if="!store.assemblies" class="empty">Reading assembly definitions…</p>
-        <p v-else-if="!graph.nodes.length" class="empty">No assembly definitions (.asmdef) here.</p>
-        <svg v-else :width="view.w" :height="view.h">
-          <defs>
-            <marker id="cs-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker>
-          </defs>
-          <g :transform="`translate(${view.x},${view.y}) scale(${view.k})`">
-            <path v-for="([f, t], k) in graph.edges" :key="k" class="edge" :class="edgeClass(f, t)" :d="edgePath(f, t)" marker-end="url(#cs-arrow)" />
-            <g v-for="n in graph.nodes" :key="n.i" class="node" :class="nodeClass(n)" :transform="`translate(${n.x},${n.y})`" @click="focus = n.i" @dblclick="openPath(n.a.path)">
-              <title>{{ n.a.name }} — {{ rel(n.a.path) }}</title>
-              <rect :width="n.w" :height="H" rx="4" />
-              <text :x="n.w / 2" :y="H / 2 + 4">{{ n.a.name }}</text>
-              <circle v-if="n.missing" :cx="n.w - 4" cy="4" r="4" class="missing" />
+      <div class="stage">
+        <div ref="box" class="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @wheel.prevent="wheel">
+          <p v-if="!store.assemblies" class="empty">Reading assembly definitions…</p>
+          <p v-else-if="!graph.nodes.length" class="empty">No assembly definitions (.asmdef) here.</p>
+          <svg v-else :width="view.w" :height="view.h">
+            <defs>
+              <marker id="cs-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker>
+            </defs>
+            <g :transform="`translate(${view.x},${view.y}) scale(${view.k})`">
+              <path v-for="([f, t], k) in graph.edges" :key="k" class="edge" :class="edgeClass(f, t)" :d="edgePath(f, t)" marker-end="url(#cs-arrow)" />
+              <g v-for="n in graph.nodes" :key="n.i" class="node" :class="nodeClass(n)" :transform="`translate(${n.x},${n.y})`" @click="focus = n.i" @dblclick="openPath(n.a.path)">
+                <title>{{ n.a.name }} — {{ rel(n.a.path) }}</title>
+                <rect :width="n.w" :height="H" rx="4" />
+                <text :x="n.w / 2" :y="H / 2 + 4">{{ n.a.name }}</text>
+                <circle v-if="n.missing" :cx="n.w - 4" cy="4" r="4" class="missing" />
+              </g>
             </g>
-          </g>
-        </svg>
+          </svg>
+        </div>
+        <!-- Below the canvas, not over it: over it, in a narrow Explorer
+             its lines covered the names of the lowest assemblies. -->
         <div class="legend">
           <span v-if="props.narrow && store.assemblies" class="count">{{ graph.nodes.length }} assemblies · {{ graph.edges.length }} references</span>
           <span><i class="sw editor" /> Editor only</span>
@@ -381,9 +385,17 @@ button:hover {
   min-height: 0;
   display: flex;
 }
+.stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .canvas {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   position: relative;
   overflow: hidden;
   cursor: grab;
@@ -448,14 +460,19 @@ marker path {
   fill: var(--warning, #d7a14a);
 }
 .legend {
-  position: absolute;
-  left: 8px;
-  bottom: 6px;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 4px 8px 6px;
   color: var(--text-faint);
   font-size: 11px;
-  pointer-events: none;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .sw {
   display: inline-block;
@@ -555,10 +572,6 @@ li.unresolved {
   max-height: 45%;
   border-left: none;
   border-top: 1px solid var(--border);
-}
-.narrow .legend {
-  flex-wrap: wrap;
-  right: 8px;
 }
 .narrow .legend .hint {
   display: none;
