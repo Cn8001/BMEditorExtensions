@@ -151,7 +151,7 @@ function openAsset(path: string) {
           </h4>
           <p class="hint">Unity makes these when it imports the folder; a package needs them in version control.</p>
           <div v-for="p in missing.slice(0, 300)" :key="p" class="item">
-            <span class="path" @click="openAsset(p)">{{ rel(p) }}</span>
+            <span class="path tail" :title="p" @click="openAsset(p)"><bdi>{{ rel(p) }}</bdi></span>
             <button @click="createMissing([p])">Create</button>
           </div>
           <p v-if="missing.length > 300" class="hint">and {{ missing.length - 300 }} more</p>
@@ -163,7 +163,7 @@ function openAsset(path: string) {
           </h4>
           <p class="hint">Their asset is gone. If it was renamed outside Unity, move the .meta to it instead.</p>
           <div v-for="p in orphans" :key="p" class="item">
-            <span class="path">{{ rel(p) }}</span>
+            <span class="path tail" :title="p"><bdi>{{ rel(p) }}</bdi></span>
             <button :class="{ danger: confirm === 'o:' + p }" @click="deleteOrphans([p], 'o:' + p)">{{ confirm === 'o:' + p ? 'Sure?' : 'Delete' }}</button>
           </div>
         </section>
@@ -173,7 +173,7 @@ function openAsset(path: string) {
           <div v-for="dup in report.duplicates" :key="dup.guid" class="dup">
             <span class="guid">{{ dup.guid }}</span>
             <div v-for="m in dup.metas" :key="m" class="item">
-              <span class="path" @click="openAsset(m)">{{ rel(m) }}</span>
+              <span class="path tail" :title="m" @click="openAsset(m)"><bdi>{{ rel(m) }}</bdi></span>
               <button :class="{ danger: confirm === 'regen:' + m }" @click="regen(m)">{{ confirm === 'regen:' + m ? 'Sure?' : 'New GUID' }}</button>
             </div>
           </div>
@@ -339,6 +339,12 @@ h4 {
 }
 .path:hover {
   color: var(--accent);
+}
+/* A path too long for its line loses its start, not its file name. */
+.tail {
+  min-width: 0;
+  direction: rtl;
+  text-align: left;
 }
 .tag {
   color: var(--text-faint);
