@@ -96,12 +96,19 @@ var (
 
 // additionalOptions reads AdditionalOptions: the language standard it sets, and the
 // rest as the compiler takes them. Without MSVC, cl's /options are left
-// out, -options kept.
+// out, -options kept. Options about the build's own files (precompiled
+// headers, outputs) are left out: clangd has none of them.
 func additionalOptions(s string, msvc bool) (string, []string) {
 	std := ""
 	var extra []string
-	for _, f := range strings.Fields(s) {
-		if strings.HasPrefix(f, "%(") {
+	fields := splitOptions(s)
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if f == "-include-pch" {
+			i++ // and its file
+			continue
+		}
+		if strings.HasPrefix(f, "%(") || buildOnly(f) {
 			continue
 		}
 		if m := msvcStd.FindStringSubmatch(f); m != nil {
@@ -112,11 +119,71 @@ func additionalOptions(s string, msvc bool) (string, []string) {
 			std = m[1]
 			continue
 		}
+		if msvc && strings.EqualFold(f, "/Zc:preprocessor") {
+			extra = append(extra, conforming...)
+			continue
+		}
 		if msvc || strings.HasPrefix(f, "-") {
 			extra = append(extra, f)
 		}
 	}
 	return std, extra
+}
+
+// conforming stands for /Zc:preprocessor, which clang-cl takes and
+// ignores: its preprocessor stays MSVC's traditional one and says so
+// (_MSVC_TRADITIONAL=1). Unreal builds with the conforming one, and its
+// macros for the traditional one paste tokens clang refuses, so every
+// file of a game failed in the engine's headers. As cl does under
+// /Zc:preprocessor, the conforming macros are picked, and a paste only
+// the traditional preprocessor allows is no error.
+var conforming = []string{"/D_MSVC_TRADITIONAL=0", "-Wno-invalid-token-paste"}
+
+// splitOptions splits options as cl reads its command line: spaces
+// separate, double quotes group and go, a backslash is a backslash.
+// Unreal writes /Yu"C:\Users\me\Unreal Projects\Game\...\SharedPCH.h".
+func splitOptions(s string) []string {
+	var (
+		out    []string
+		cur    strings.Builder
+		in     bool
+		quoted bool
+	)
+	for _, r := range s {
+		switch {
+		case r == '"':
+			quoted, in = !quoted, true
+		case !quoted && (r == ' ' || r == '\t' || r == '\n' || r == '\r'):
+			if in {
+				out = append(out, cur.String())
+				cur.Reset()
+				in = false
+			}
+		default:
+			cur.WriteRune(r)
+			in = true
+		}
+	}
+	if in {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+// buildOnly is an option about the build's own files: a precompiled
+// header to make or use (its header stays, as a forced include), an
+// output, a log of the build.
+func buildOnly(f string) bool {
+	if len(f) < 2 || (f[0] != '/' && f[0] != '-') {
+		return false
+	}
+	name := f[1:]
+	for _, p := range []string{"Yu", "Yc", "Yl", "Y-", "Fp", "Fo", "Fd", "Fa", "Fe", "FS", "MP", "Gm", "Zi", "ZI", "Z7", "showIncludes", "sourceDependencies"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // cppStandard is LanguageStandard as a standard's name.
