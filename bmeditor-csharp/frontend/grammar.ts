@@ -94,7 +94,7 @@ export const csharp: StreamParser<State> = {
     }
     if (s.match('/*')) {
       st.comment = true
-      return this.token!(s, st)
+      return csharp.token(s, st)
     }
     if (s.sol() || /^\s*$/.test(s.string.slice(0, s.start))) {
       if (s.match(/^#\s*\w+/)) {
@@ -106,7 +106,7 @@ export const csharp: StreamParser<State> = {
     const raw = s.match(/^\$*("{3,})/) as RegExpMatchArray | null
     if (raw) {
       st.raw = raw[1].length
-      return this.token!(s, st)
+      return csharp.token(s, st)
     }
     if (s.match(/^(\$@|@\$)"/)) return string(s, st, true)
     if (s.match(/^@"/)) return string(s, st, true)
