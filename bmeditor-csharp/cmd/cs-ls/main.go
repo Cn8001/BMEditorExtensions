@@ -50,7 +50,9 @@ var servers = []server{
 	{
 		id: "csharp-ls", program: "csharp-ls",
 		args: func(sln string) []string {
-			if sln != "" {
+			// A lone project is no solution to csharp-ls ("No file format
+			// header found"); it finds the project in the folder itself.
+			if ext := strings.ToLower(filepath.Ext(sln)); ext == ".sln" || ext == ".slnx" {
 				return []string{"--solution", sln}
 			}
 			return nil

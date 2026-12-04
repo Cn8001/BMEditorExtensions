@@ -244,3 +244,12 @@ func TestPass_KeepsTheEditorsAnswersToCsLsFromTheServer(t *testing.T) {
 	}
 }
 
+func TestCsharpLs_TakesOnlyASolutionAsOne(t *testing.T) {
+	args := servers[0].args
+	if got := strings.Join(args("/w/G.sln"), " "); got != "--solution /w/G.sln" {
+		t.Errorf("a solution: %q", got)
+	}
+	if got := args("/w/A.csproj"); len(got) != 0 {
+		t.Errorf("a lone project: %q", got)
+	}
+}
