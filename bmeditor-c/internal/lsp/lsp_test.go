@@ -20,7 +20,7 @@ func TestArgs_FromTheSettings(t *testing.T) {
 	args := Args(s, "/db", []string{"/usr/bin/arm-none-eabi-gcc", "/usr/bin/g++"})
 
 	// Assert
-	want := []string{"--compile-commands-dir=/db", "--background-index", "--header-insertion=iwyu", "--completion-style=detailed",
+	want := []string{"--compile-commands-dir=/db", "--background-index", "--header-insertion=iwyu", "--header-insertion-decorators=false", "--completion-style=detailed",
 		"--clang-tidy=true", "--log=error", "--query-driver=/usr/bin/arm-none-eabi-gcc,/usr/bin/g++"}
 	if !slices.Equal(args, want) {
 		t.Fatalf("args\n got %q\nwant %q", args, want)
@@ -36,7 +36,7 @@ func TestArgs_TheUsersOwnReplaceTheSameFlag(t *testing.T) {
 	args := Args(s, "/db", nil)
 
 	// Assert
-	want := []string{"--compile-commands-dir=/db", "--header-insertion=never", "--completion-style=detailed", "--clang-tidy=false",
+	want := []string{"--compile-commands-dir=/db", "--header-insertion=never", "--header-insertion-decorators=false", "--completion-style=detailed", "--clang-tidy=false",
 		"--log=verbose", "-j=4", "--background-index=false"}
 	if !slices.Equal(args, want) {
 		t.Fatalf("args\n got %q\nwant %q", args, want)

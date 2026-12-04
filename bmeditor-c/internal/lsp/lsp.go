@@ -145,6 +145,9 @@ func Args(s settings.Settings, dir string, drivers []string) []string {
 		"--compile-commands-dir=" + dir,
 		"--background-index",
 		"--header-insertion=" + or(s.HeaderInsertion, "never"),
+		// No dot or space before each completion's label: the editor's
+		// list showed " value" for value.
+		"--header-insertion-decorators=false",
 		"--completion-style=" + or(s.CompletionStyle, "detailed"),
 		"--clang-tidy=" + map[bool]string{true: "true", false: "false"}[s.ClangTidy],
 		"--log=error",
