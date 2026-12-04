@@ -47,6 +47,13 @@
   strings, or among a struct's members, and labels have no leading space.
 - The first time a folder is opened, clangd no longer fails to start when
   its compilation database is written quickly.
+- A method defined outside its class (`void AGameMode::Tick()`) and one
+  declared in it are coloured as functions, before clangd has the file too.
+- clangd's colours (classes, methods, fields, macros) come once it has
+  parsed a file, also an Unreal file that takes it longer than the editor
+  waits.
+- In an `#include` line, names read `Actor.h`, not `Actor.h"`, and say
+  whether they are a header or a folder.
 - Needs BMEditor 0.1.10.
 
 ## 0.1.1
