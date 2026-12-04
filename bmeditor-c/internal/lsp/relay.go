@@ -150,6 +150,15 @@ func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
 		r.finish()
 	}()
 	<-r.done
+	// clangd ends before c-host does: it is given a moment to finish what
+	// it writes (its index), then killed, never left running on its own.
+	r.mu.Lock()
+	c := r.clangd
+	r.mu.Unlock()
+	if c != nil {
+		kill(c, 2*time.Second)
+		<-c.exited
+	}
 	return nil
 }
 
@@ -431,8 +440,7 @@ func (r *relay) finish() {
 	}
 	r.closed, r.shutdown = true, true
 	if c := r.clangd; c != nil {
-		_ = c.in.Close()
-		go kill(c, 2*time.Second)
+		_ = c.in.Close() // serve waits for it to end
 	}
 	close(r.done)
 }

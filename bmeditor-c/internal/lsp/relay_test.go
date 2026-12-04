@@ -81,7 +81,9 @@ func fakeClangd() {
 
 func fake() (*exec.Cmd, error) {
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), "BMX_FAKE_CLANGD=1")
+	// Under -race a process sleeps a second as it exits; serve waits for
+	// clangd to end.
+	cmd.Env = append(os.Environ(), "BMX_FAKE_CLANGD=1", "GORACE=atexit_sleep_ms=0")
 	return cmd, nil
 }
 
@@ -92,6 +94,7 @@ type editor struct {
 	input  io.Closer
 	msgs   chan map[string]any
 	served chan error
+	ended  chan struct{} // closed once serve has returned
 	log    *syncBuffer
 	held   []map[string]any // notifications waitFor passed over
 }
@@ -126,10 +129,11 @@ func openWith(t *testing.T, o options, first string) *editor {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	e := &editor{t: t, to: frame.NewWriter(inW), input: inW, msgs: make(chan map[string]any, 100), served: make(chan error, 1), log: &syncBuffer{}}
+	e := &editor{t: t, to: frame.NewWriter(inW), input: inW, msgs: make(chan map[string]any, 100), served: make(chan error, 1), ended: make(chan struct{}), log: &syncBuffer{}}
 	go func() {
 		o.log = e.log
 		e.served <- serve(bufio.NewReader(inR), frame.NewWriter(outW), []byte(first), o)
+		close(e.ended)
 		_ = outW.Close()
 	}()
 	go func() {
@@ -145,7 +149,14 @@ func openWith(t *testing.T, o options, first string) *editor {
 			e.msgs <- m
 		}
 	}()
-	t.Cleanup(func() { _ = inW.Close() })
+	t.Cleanup(func() {
+		_ = inW.Close()
+		select {
+		case <-e.ended: // and clangd with it, before its folder goes
+		case <-time.After(10 * time.Second):
+			t.Error("the relay did not end after the editor's input did")
+		}
+	})
 	return e
 }
 
