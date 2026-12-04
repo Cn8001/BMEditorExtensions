@@ -42,6 +42,8 @@ project, and so are the configuration and startup project you pick.
 
 ## Setting up
 
+The extension needs BMEditor 0.1.10 or later.
+
 IntelliSense and the Problems come from clangd (LLVM). When the machine has
 none, the extension installs LLVM's own build of it the first time a C or
 C++ file opens (Windows, macOS, and Linux on x86-64; about 30 to 120 MB),
