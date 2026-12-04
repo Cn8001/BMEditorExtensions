@@ -8,9 +8,12 @@
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/lang-cpp": "6.0.3",
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
+    "@lezer/cpp": "1.1.6",
+    "@lezer/highlight": "1.2.5",
     "@vitejs/plugin-vue": "6.0.10",
     "@vue/test-utils": "2.4.11",
     "happy-dom": "21.0.4",

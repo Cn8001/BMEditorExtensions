@@ -1,6 +1,9 @@
 import { type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
-import { EditorState, type Extension } from '@codemirror/state'
+import { cppLanguage } from '@codemirror/lang-cpp'
+import { HighlightStyle, LanguageSupport, syntaxHighlighting } from '@codemirror/language'
+import { EditorState, Prec, type Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { tags as t } from '@lezer/highlight'
 import type { Tab } from '../bmext/bmeditor'
 import { api, store } from './api'
 import { inactiveRegions } from './inactive'
@@ -55,6 +58,31 @@ export function isCFamily(tab: Tab | undefined): boolean {
   return !!tab && (languageIds as readonly string[]).includes(tab.language)
 }
 
-const support = (): Extension => [includes, inactiveRegions]
+// grammar is Lezer's C++ grammar, for C too, over the one the manifest
+// names (the editor's stream-mode clike), which outranks it. The stream
+// mode coloured little (no calls, no declarations, no types it was not
+// told of) and offered its keywords wherever a word was typed: in
+// comments, in strings, and among a struct's members after "p.", beside
+// clangd's list. Lezer's grammar offers nothing, so clangd's list is the
+// whole list, as gopls' is for Go; and it folds and indents by the syntax.
+let grammar: Extension | null = null
+
+// The tags the editor's style leaves plain, which C++ has and Go does not:
+// const, static, virtual; this; a macro's name; an escape in a string.
+function cppColours(): Extension {
+  const p = api.theme.palette
+  return syntaxHighlighting(
+    HighlightStyle.define([
+      { tag: [t.modifier, t.self], color: p.keyword },
+      { tag: t.special(t.name), color: p.constant },
+      { tag: t.escape, color: p.number },
+    ]),
+  )
+}
+
+const support = (): Extension => {
+  grammar ??= [Prec.high(new LanguageSupport(cppLanguage)), cppColours()]
+  return [grammar, includes, inactiveRegions]
+}
 
 export const languages = languageIds.map((id) => ({ id, support }))
