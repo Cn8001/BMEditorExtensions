@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { loadAssemblies, openPath, rel, store, type Assembly } from './api'
+import { shortName } from './paths'
 
 // The assembly definitions and their references, in layers: an assembly
 // sits above those it references. A click focuses one: what it needs and
@@ -14,6 +15,7 @@ const showExternal = ref(false)
 const showTests = ref(true)
 const find = ref('')
 const focus = ref(-1)
+const hover = ref(-1)
 
 interface GNode {
   i: number // index in store.assemblies
@@ -21,6 +23,7 @@ interface GNode {
   x: number
   y: number
   w: number
+  label: string // the name, its leading parts dropped when it is long
   layer: number
   missing: number
 }
@@ -33,6 +36,11 @@ const GAP = 14
 // line, shrunk to unreadable to fit the panel.
 const maxRow = props.narrow ? 480 : 1200
 const SUBROW = 34
+// A box holds this many characters of a name; the pointer over it shows
+// the whole name.
+const maxName = props.narrow ? 20 : 30
+const CHAR = 6.4 // of the 11px monospace font
+const boxWidth = (text: string) => Math.max(70, text.length * CHAR + 22)
 
 const graph = computed(() => {
   const as = store.assemblies
@@ -77,7 +85,7 @@ const graph = computed(() => {
   for (const l of layers) l.sort((a, b) => as.assemblies[a].name.localeCompare(as.assemblies[b].name))
 
   const nodes = new Map<number, GNode>()
-  const width = (a: Assembly) => Math.max(70, a.name.length * 6.4 + 22)
+  const width = (a: Assembly) => boxWidth(shortName(a.name, maxName))
   const place = () => {
     let top = 0
     layers.forEach((l, layerIndex) => {
@@ -98,7 +106,7 @@ const graph = computed(() => {
         for (const i of row) {
           const a = as.assemblies[i]
           const w = width(a)
-          nodes.set(i, { i, a, x, y: top + r * SUBROW, w, layer: layerIndex, missing: a.references.filter((ref) => ref.status === 'unresolved').length })
+          nodes.set(i, { i, a, x, y: top + r * SUBROW, w, label: shortName(a.name, maxName), layer: layerIndex, missing: a.references.filter((ref) => ref.status === 'unresolved').length })
           x += w + GAP
         }
       })
@@ -125,6 +133,23 @@ const graph = computed(() => {
 })
 
 const nodeAt = computed(() => new Map(graph.value.nodes.map((n) => [n.i, n])))
+// wholeX is where a hovered node's whole name starts, from the node's own
+// x: centred on the node, moved in where it would leave the visible canvas.
+function wholeX(n: GNode): number {
+  const w = boxWidth(n.a.name)
+  const left = (4 - view.x) / view.k - n.x
+  const right = (view.w - 4 - view.x) / view.k - n.x - w
+  const x = (n.w - w) / 2
+  return right < left ? x : Math.min(Math.max(x, left), right)
+}
+
+// The node under the pointer is drawn last, so its whole name lies over
+// its neighbours, not under them.
+const drawn = computed(() => {
+  const ns = graph.value.nodes
+  const h = ns.findIndex((n) => n.i === hover.value)
+  return h < 0 ? ns : [...ns.slice(0, h), ...ns.slice(h + 1), ns[h]]
+})
 
 // What the focused assembly needs and what needs it, all the way.
 const lit = computed(() => {
@@ -290,10 +315,26 @@ function refLabel(r: { raw: string; name?: string; status: string }) {
             </defs>
             <g :transform="`translate(${view.x},${view.y}) scale(${view.k})`">
               <path v-for="([f, t], k) in graph.edges" :key="k" class="edge" :class="edgeClass(f, t)" :d="edgePath(f, t)" marker-end="url(#cs-arrow)" />
-              <g v-for="n in graph.nodes" :key="n.i" class="node" :class="nodeClass(n)" :transform="`translate(${n.x},${n.y})`" @click="focus = n.i" @dblclick="openPath(n.a.path)">
+              <g
+                v-for="n in drawn"
+                :key="n.i"
+                class="node"
+                :class="nodeClass(n)"
+                :transform="`translate(${n.x},${n.y})`"
+                @click="focus = n.i"
+                @dblclick="openPath(n.a.path)"
+                @pointerenter="hover = n.i"
+                @pointerleave="hover === n.i && (hover = -1)"
+              >
                 <title>{{ n.a.name }} — {{ rel(n.a.path) }}</title>
-                <rect :width="n.w" :height="H" rx="4" />
-                <text :x="n.w / 2" :y="H / 2 + 4">{{ n.a.name }}</text>
+                <template v-if="hover === n.i && n.label !== n.a.name">
+                  <rect class="whole" :x="wholeX(n)" :width="boxWidth(n.a.name)" :height="H" rx="4" />
+                  <text :x="wholeX(n) + boxWidth(n.a.name) / 2" :y="H / 2 + 4">{{ n.a.name }}</text>
+                </template>
+                <template v-else>
+                  <rect :width="n.w" :height="H" rx="4" />
+                  <text :x="n.w / 2" :y="H / 2 + 4">{{ n.label }}</text>
+                </template>
                 <circle v-if="n.missing" :cx="n.w - 4" cy="4" r="4" class="missing" />
               </g>
             </g>
@@ -451,6 +492,10 @@ marker path {
 .node.loop rect {
   stroke: var(--error);
   stroke-width: 2;
+}
+.node rect.whole {
+  fill: var(--bg-raised, var(--bg));
+  stroke: var(--accent);
 }
 .node.focus rect {
   stroke: var(--accent);

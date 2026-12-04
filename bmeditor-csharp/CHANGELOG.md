@@ -21,6 +21,8 @@ has a section here.
   where space is tight, instead of over the names of its lowest
   assemblies. A path too long for its line loses its start, not its file
   name.
+- A long assembly name in the graph drops its leading parts
+  (`…Gameplay.Runtime`); the pointer over it shows the whole name.
 
 ## 0.1.7
 
