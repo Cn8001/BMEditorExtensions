@@ -1,4 +1,5 @@
 import { snippetCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { syntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 
 // Completion of Unity's messages (Awake, Update, OnTriggerEnter, ...): the
@@ -183,7 +184,18 @@ function declaration(m: UnityMessage, typedType: boolean): string {
   return `${typedType ? '' : `${m.returns ?? 'void'} `}${m.name}(${params})`
 }
 
+// inText is whether pos is in a comment or a string, where neither list
+// opens: a line of a block comment or a verbatim string can start with a
+// word as a member does (VS Code's quick suggestions leave both out too).
+export function inText(state: EditorState, pos: number): boolean {
+  for (let node: ReturnType<typeof syntaxTree>['topNode'] | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
+    if (/comment|string/i.test(node.type.name)) return true
+  }
+  return false
+}
+
 function source(ctx: CompletionContext): CompletionResult | null {
+  if (inText(ctx.state, ctx.pos)) return null
   const word = ctx.matchBefore(/\w*/)
   if (!word || (word.from === word.to && !ctx.explicit)) return null
   const line = ctx.state.doc.lineAt(ctx.pos)
@@ -261,6 +273,7 @@ const csSnippets: CsSnippet[] = [
 ]
 
 function snippetSource(ctx: CompletionContext): CompletionResult | null {
+  if (inText(ctx.state, ctx.pos)) return null
   const word = ctx.matchBefore(/\w+/)
   if (!word && !ctx.explicit) return null
   const from = word?.from ?? ctx.pos
