@@ -35,6 +35,18 @@
   keeps its own.
 - The compilation database is no longer written into the project, nor is
   `.bmeditor-c.json` into a folder that has no loose sources.
+- Unreal Engine games: their generated solution opens at once where it
+  took seconds, and its compilation database is kilobytes where it was
+  gigabytes, which clangd never got through. The engine's project is read only when it is opened in the
+  Solution Explorer and left out of the database; long command lines
+  share response files; `/Zc:preprocessor` reaches clang as Unreal needs
+  it, so the engine's headers no longer fail every file.
+- C and C++ are coloured by Lezer's C++ grammar, as Go is by its own:
+  calls, declarations, types, macros (`UCLASS`), `const`, `this`.
+- Completion is clangd's alone: keywords no longer pop up in comments,
+  strings, or among a struct's members, and labels have no leading space.
+- The first time a folder is opened, clangd no longer fails to start when
+  its compilation database is written quickly.
 - Needs BMEditor 0.1.10.
 
 ## 0.1.1

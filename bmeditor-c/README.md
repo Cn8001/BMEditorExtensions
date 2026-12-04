@@ -8,6 +8,8 @@ the startup project.
 
 ## What it gives
 
+- **Highlighting by the syntax** (Lezer's C++ grammar) under clangd's
+  semantic colours: calls, declarations, types, macros, `const`.
 - **IntelliSense from clangd**, one server for C and C++: completion,
   diagnostics, hover, go to definition, find references, rename, formatting
   with the project's `.clang-format`, and the lines an `#if` leaves out
@@ -16,7 +18,10 @@ the startup project.
   C/C++ › Project system):
   - **Visual Studio solutions**: `.sln` with `.vcxproj` projects, read
     without Visual Studio: configurations and platforms, property sheets,
-    `Directory.Build.props`, filters, NMake projects (Unreal's).
+    `Directory.Build.props`, filters, NMake projects. An Unreal game's
+    generated solution opens at once: the engine's project is read only
+    when you open it in the Solution Explorer, and clangd reads the game's
+    sources with the engine's headers, as Unreal Build Tool compiles them.
   - **CMake**, with `CMakePresets.json` and `CMakeUserPresets.json`:
     targets come from CMake's File API after a configure.
   - **Makefiles**: the compile commands come from `make -n`, so any

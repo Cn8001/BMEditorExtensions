@@ -67,7 +67,14 @@ The frontend needs nothing: it shows any workspace the backend answers.
 - `internal/compdb` renders a `model.Unit` as GNU (`clang++ -x c++ ...`)
   or MSVC (`clang-cl --driver-mode=cl ...`) flags, and writes
   `compile_commands.json` only when it changed, under
-  `<editor data>/extension-data/c/workspaces/<hash of the folder>/`.
+  `<editor data>/extension-data/c/workspaces/<hash of the folder>/`. A
+  command's flags over 2 KB go in a response file in `flags/`, one per
+  distinct set, named by its content (`@flags/<hash>.rsp`): an Unreal
+  module's hundreds of include folders are written once.
+- `internal/msbuild` defers Unreal's engine project (UE5, in the Engine
+  folder of a solution beside a `.uproject`): it is not in the database,
+  and its files are read when the Solution Explorer opens it (the
+  `projectItems` method, `provider.Deferring`).
 - `internal/build` runs one command at a time (a build must not write the
   program a run holds) and reads gcc, clang, MSVC, MSBuild, CMake and make
   output as problems.
@@ -103,6 +110,12 @@ The editor's UI is shared with every extension, so:
   only on an editor that cannot format through clangd).
 - Every CSS rule is under a `bmx-c` class, z-index stays below 40 (the
   editor's menus and dialogs), and nothing is `position: fixed`.
+
+The frontend gives C and C++ Lezer's C++ grammar, over the stream grammar
+the manifest names (which colours little and offers its keywords as
+completions), with `Prec.high`. The script bundles `@lezer/cpp`,
+`@lezer/lr` and `@lezer/common`; CodeMirror itself is the editor's.
+`frontend/bundle.test.ts` runs the built script that way.
 
 `frontend/contract.test.ts` and `frontend/css.test.ts` hold those, and
 `bmext/conflicts_test.go` holds that no two extensions of this repository
