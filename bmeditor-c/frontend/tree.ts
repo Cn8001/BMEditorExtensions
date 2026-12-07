@@ -88,15 +88,19 @@ const fileIcons: Record<string, string> = {
 }
 
 // fileImage is the language's own icon for a C or C++ file, as the
-// editor's Explorer shows it (bmext.json): the C, and the pink C++.
+// editor's Explorer shows it (bmext.json): the C, the pink C++, and the
+// headers' h.
 export function fileImage(name: string): string | undefined {
   const ext = name.split('.').pop()!.toLowerCase()
   if (ext === 'c') return 'icon.svg'
+  if (ext === 'h') return 'h.svg'
+  if (cppHeaders.has(ext)) return 'hpp.svg'
   if (cppExtensions.has(ext)) return 'cpp.svg'
   return undefined
 }
 
-const cppExtensions = new Set(['cpp', 'cc', 'cxx', 'c++', 'h', 'hh', 'hpp', 'hxx', 'h++', 'inl', 'ipp', 'tpp', 'ixx', 'cppm', 'inc'])
+const cppExtensions = new Set(['cpp', 'cc', 'cxx', 'c++', 'inl', 'ipp', 'tpp', 'ixx', 'cppm', 'inc'])
+const cppHeaders = new Set(['hh', 'hpp', 'hxx', 'h++'])
 
 export function fileIcon(name: string): string {
   if (/^(CMakeLists\.txt|Makefile|GNUmakefile|makefile)$/i.test(name)) return 'settings'

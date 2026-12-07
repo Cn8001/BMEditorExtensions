@@ -234,8 +234,8 @@ func TestClangd_AHeaderOfACFolderIsC(t *testing.T) {
 	e.start()
 	header := filepath.Join(root, "shape.h")
 
-	// Act: the editor opens .h as C++.
-	e.openFile(header, "cpp")
+	// Act: the editor opens .h as a header of either language.
+	e.openFile(header, "c-header")
 	diagnostics := e.waitFor("textDocument/publishDiagnostics", header)
 
 	// Assert

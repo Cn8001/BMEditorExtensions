@@ -52,7 +52,7 @@ export async function headerCompletion(ctx: CompletionContext): Promise<Completi
 
 const includes: Extension = EditorState.languageData.of(() => [{ autocomplete: headerCompletion }])
 
-export const languageIds = ['c', 'cpp'] as const
+export const languageIds = ['c', 'cpp', 'c-header', 'cpp-header'] as const
 
 export function isCFamily(tab: Tab | undefined): boolean {
   return !!tab && (languageIds as readonly string[]).includes(tab.language)

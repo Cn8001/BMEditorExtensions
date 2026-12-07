@@ -102,7 +102,7 @@ export function fail(title: string, err: unknown) {
 }
 
 // The language servers, one clangd for both, that a new database restarts.
-const languages = ['cpp', 'c']
+const languages = ['cpp', 'c', 'c-header', 'cpp-header']
 
 // restartClangd starts clangd again, on a database that changed: the
 // backend's wrapper replays the open files.

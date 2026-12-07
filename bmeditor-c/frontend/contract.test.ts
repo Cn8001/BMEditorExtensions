@@ -34,8 +34,8 @@ describe('register', () => {
     const c = f.registered[0]
     for (const cmd of c.commands ?? []) expect(cmd.id).toMatch(/^c-/)
     for (const s of c.sidebar ?? []) expect(s.id).toMatch(/^c-/)
-    expect(c.languages?.map((l) => l.id)).toEqual(['c', 'cpp'])
-    expect(f.lspListeners).toEqual(['c textDocument/inactiveRegions', 'cpp textDocument/inactiveRegions', 'cpp bmeditor/clangdInstalled'])
+    expect(c.languages?.map((l) => l.id)).toEqual(['c', 'cpp', 'c-header', 'cpp-header'])
+    expect(f.lspListeners).toEqual(['c textDocument/inactiveRegions', 'cpp textDocument/inactiveRegions', 'c-header textDocument/inactiveRegions', 'cpp-header textDocument/inactiveRegions', 'cpp bmeditor/clangdInstalled'])
   })
 
   it('shows the Solution Explorer beside the files only with a workspace', async () => {
@@ -190,5 +190,20 @@ describe('keydown', () => {
     expect(inGo).toBe(false)
     expect(inCpp).toBe(true)
     expect(f.lspRequests[0]).toEqual({ language: 'cpp', method: 'textDocument/switchSourceHeader', params: { uri: 'file:///w/src/main.cpp' } })
+  })
+
+  it('takes Alt+O in a header too, .h and .hpp alike', () => {
+    // Arrange
+    start('cpp', [tab('/w/src/a.h', 'c-header'), tab('/w/src/b.hpp', 'cpp-header')])
+
+    // Act
+    f.api.ide.activeId = 'tab:/w/src/a.h'
+    const inH = keydown(key({ key: 'o', code: 'KeyO', altKey: true }))
+    f.api.ide.activeId = 'tab:/w/src/b.hpp'
+    const inHpp = keydown(key({ key: 'o', code: 'KeyO', altKey: true }))
+
+    // Assert
+    expect([inH, inHpp]).toEqual([true, true])
+    expect(f.lspRequests.map((r) => r.language)).toEqual(['c-header', 'cpp-header'])
   })
 })

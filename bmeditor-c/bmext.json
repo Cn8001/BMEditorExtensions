@@ -26,8 +26,36 @@
     {
       "id": "cpp",
       "label": "C++",
-      "extensions": [".cpp", ".cc", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp", ".ixx", ".cppm", ".inc"],
+      "extensions": [".cpp", ".cc", ".cxx", ".c++", ".inl", ".ipp", ".tpp", ".ixx", ".cppm", ".inc"],
       "icon": "cpp.svg",
+      "color": "#f34b7d",
+      "lineComment": "//",
+      "blockComment": ["/*", "*/"],
+      "grammar": "cpp",
+      "server": {
+        "command": ["./bin/c-host", "lsp"],
+        "install": "Install clangd (LLVM), then reload the window. Its path can be set in Settings › C/C++."
+      }
+    },
+    {
+      "id": "c-header",
+      "label": "C/C++ Header",
+      "extensions": [".h"],
+      "icon": "h.svg",
+      "color": "#7768d8",
+      "lineComment": "//",
+      "blockComment": ["/*", "*/"],
+      "grammar": "cpp",
+      "server": {
+        "command": ["./bin/c-host", "lsp"],
+        "install": "Install clangd (LLVM), then reload the window. Its path can be set in Settings › C/C++."
+      }
+    },
+    {
+      "id": "cpp-header",
+      "label": "C++ Header",
+      "extensions": [".hh", ".hpp", ".hxx", ".h++"],
+      "icon": "hpp.svg",
       "color": "#f34b7d",
       "lineComment": "//",
       "blockComment": ["/*", "*/"],
@@ -77,7 +105,7 @@
     {
       "id": "gdb",
       "label": "GDB",
-      "languages": ["c", "cpp"],
+      "languages": ["c", "cpp", "c-header", "cpp-header"],
       "command": ["gdb", "-i", "dap"],
       "transport": "stdio",
       "install": "Install GDB 14 or newer and make it available on PATH.",
@@ -92,7 +120,7 @@
     {
       "id": "lldb",
       "label": "LLDB",
-      "languages": ["c", "cpp"],
+      "languages": ["c", "cpp", "c-header", "cpp-header"],
       "command": ["lldb-dap"],
       "transport": "stdio",
       "install": "Install LLVM's lldb-dap (lldb-vscode before LLVM 18) and make it available on PATH.",

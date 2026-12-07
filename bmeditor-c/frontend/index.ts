@@ -85,7 +85,13 @@ export function keydown(e: KeyboardEvent): boolean {
 
 // inactive dims what clangd says the preprocessor leaves out, in the tab
 // of the file it is about.
+// seen are the notifications handled: the C, C++ and header languages
+// share one clangd, so each of their listeners hears the same one.
+const seen = new WeakSet<object>()
+
 function inactive(p: { textDocument: { uri: string }; regions: Region[] }) {
+  if (seen.has(p)) return
+  seen.add(p)
   const path = uriPath(p.textDocument.uri)
   const tab = api.ide.tabs.find((t) => samePath(t.path, path))
   if (tab) api.session.dispatchTo(tab.id, { effects: setInactive.of(p.regions) })
