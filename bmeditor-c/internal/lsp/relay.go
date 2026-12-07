@@ -306,7 +306,7 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 		delete(r.pending, key(m.ID))
 		if r.completing[key(m.ID)] {
 			delete(r.completing, key(m.ID))
-			body = tidyIncludes(body)
+			body = tidyCompletion(body)
 		}
 	case m.ID != nil:
 		r.asks[key(m.ID)] = true

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -349,5 +350,50 @@ func TestClangd_AFilesParseShowsAsProgress(t *testing.T) {
 	}
 	if len(kinds) < 2 || kinds[0] != "begin" || kinds[len(kinds)-1] != "end" {
 		t.Fatalf("the parse of main.cpp as progress: %v; log:\n%s", kinds, e.log.String())
+	}
+}
+
+func TestClangd_TheProjectsNamesComeBeforeTheSystems(t *testing.T) {
+	// Arrange
+	e, root := session(t, "", map[string]string{
+		"main.c": "#include <string.h>\n#include \"mine.h\"\nint main(void) {\n  me\n}\n",
+		"mine.h": "void *mem_pool(int n);\nint mem_count(void);\n",
+	})
+	e.start()
+	main := filepath.Join(root, "main.c")
+
+	// Act
+	e.openFile(main, "c")
+	e.waitFor("textDocument/publishDiagnostics", main)
+	completion, _ := e.await2(2, request(2, "textDocument/completion", main, 3, 4))
+
+	// Assert: in the order the editor gives names that match as well.
+	raw, _ := json.Marshal(completion["result"])
+	var list struct {
+		Items []struct {
+			Label    string `json:"label"`
+			SortText string `json:"sortText"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(raw, &list)
+	slices.SortFunc(list.Items, func(a, b struct {
+		Label    string `json:"label"`
+		SortText string `json:"sortText"`
+	}) int {
+		return strings.Compare(a.SortText, b.SortText)
+	})
+	var order []string
+	for _, it := range list.Items {
+		order = append(order, it.Label)
+	}
+	at := func(name string) int { // a label may carry the signature
+		return slices.IndexFunc(order, func(l string) bool { return l == name || strings.HasPrefix(l, name+"(") })
+	}
+	memcpy := at("memcpy")
+	if memcpy < 0 {
+		t.Skipf("no <string.h> here: %v", order)
+	}
+	if pool, count := at("mem_pool"), at("mem_count"); pool < 0 || count < 0 || pool > memcpy || count > memcpy {
+		t.Fatalf("the project's names come first: %v", order)
 	}
 }
