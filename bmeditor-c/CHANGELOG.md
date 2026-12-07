@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+- `.h` files are C/C++ headers, and `.hpp`, `.hh`, `.hxx` and `.h++` are
+  C++ headers: languages of their own, with icons of their own, where
+  they were C++ files. clangd reads them as before.
+- Completion puts the project's names before those of the system's and the
+  compiler's headers (`<string.h>`, `<stdlib.h>`) among names that match
+  what is typed as well.
+
 ## 0.2.0
 
 - C/C++: the extension now serves C++ too, as Visual Studio and Rider do.
