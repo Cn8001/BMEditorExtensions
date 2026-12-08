@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+- A folder with a `compile_commands.json` at its root, such as one
+  UnrealBuildTool's `-mode=GenerateClangDatabase` wrote, gives clangd that
+  database as it is, where it was read as a plain folder of sources whose
+  commands knew no include folders or defines. `Auto` picks it after a
+  solution, CMake and a Makefile; the `system` setting names it `compdb`.
+
 ## 0.2.1
 
 - `.h` files are C/C++ headers, and `.hpp`, `.hh`, `.hxx` and `.h++` are
