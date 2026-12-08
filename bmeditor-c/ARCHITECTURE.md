@@ -39,6 +39,7 @@ what a `.vcxproj` or a CMake reply is.
 | `msbuild` | `internal/msbuild` | 40 (.sln of C++), 35 (.vcxproj) | .sln, .vcxproj, .props, .filters, .user, with a small MSBuild evaluator |
 | `cmake` | `internal/cmake` | 32 (presets), 30 | CMakePresets.json; the File API reply after a configure |
 | `make` | `internal/makeproj` | 25 | `make -n -B -k -w` (compiledb's way) |
+| `compdb` | `internal/compdbproj` | 20 | a `compile_commands.json` at the root, as it is |
 | `loose` | `internal/loose` | 15 (.bmeditor-c.json), 10 (sources) | the settings' compiler and folders |
 
 `internal/providers.All` lists them; the highest score wins, ties to the

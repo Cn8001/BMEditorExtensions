@@ -137,7 +137,7 @@
     {
       "key": "system",
       "label": "Project system",
-      "description": "What reads the folder. Auto picks a Visual Studio solution, then CMake, then a Makefile, then a plain folder of sources.",
+      "description": "What reads the folder. Auto picks a Visual Studio solution, then CMake, then a Makefile, then a compile_commands.json at the root, then a plain folder of sources.",
       "scope": "both",
       "default": "auto",
       "options": [
@@ -145,6 +145,7 @@
         { "value": "msbuild", "label": "Visual Studio solution (MSBuild)" },
         { "value": "cmake", "label": "CMake" },
         { "value": "make", "label": "Makefile" },
+        { "value": "compdb", "label": "Existing compile_commands.json" },
         { "value": "loose", "label": "Folder of sources" }
       ]
     },

@@ -9,6 +9,7 @@ import (
 
 	"bmeditor-c/internal/cmake"
 	"bmeditor-c/internal/compdb"
+	"bmeditor-c/internal/compdbproj"
 	"bmeditor-c/internal/loose"
 	"bmeditor-c/internal/makeproj"
 	"bmeditor-c/internal/model"
@@ -18,7 +19,7 @@ import (
 )
 
 // All are the providers, strongest first where two score the same.
-var All = []provider.Provider{msbuild.Provider{}, cmake.Provider{}, makeproj.Provider{}, loose.Provider{}}
+var All = []provider.Provider{msbuild.Provider{}, cmake.Provider{}, makeproj.Provider{}, compdbproj.Provider{}, loose.Provider{}}
 
 // ErrNoProject is a folder no provider fits.
 var ErrNoProject = errors.New("no C or C++ project in this folder")

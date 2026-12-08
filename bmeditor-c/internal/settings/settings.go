@@ -16,7 +16,7 @@ import (
 // Settings are the manifest's settings that matter outside the loose
 // provider, which reads its own (compiler, includeDirs...) from Raw.
 type Settings struct {
-	// The project system to use: auto, msbuild, cmake or loose.
+	// The project system to use: auto, msbuild, cmake, make, compdb or loose.
 	System string `json:"system"`
 
 	ClangdPath      string   `json:"clangdPath"`
