@@ -33,21 +33,29 @@ export default function activate(api: ExtensionAPI) {
   const can: Record<Place, boolean> = { editor: !!api.ui.previewTab, panel: true, popup: !!api.ui.openPopup, off: true }
   const needs: Partial<Record<Place, string>> = { editor: '0.1.12', popup: '0.1.7' }
 
-  // A place this editor lacks is refused: chosen in Settings, it goes back
-  // to the one before, and a notice says why. Left from before, as the
-  // default in an older editor, the bottom panel stands in for it.
+  // Settings shows the Show diagrams of this editor: with In the editor
+  // from 0.1.12, without it before. The previews setting, which Settings
+  // never shows, says which; it changes when the editor does.
+  const key = can.editor ? 'place' : 'placeClassic'
+  void api.settings().then((s) => {
+    const want = can.editor ? 'yes' : ''
+    if ((s.values.previews ?? '') !== want) void api.saveSettings?.({ previews: want })
+  })
+
+  // A window in an editor before 0.1.7 is refused: chosen in Settings, it
+  // goes back to the place before, and a notice says why.
   let chosen: Place | '' = ''
   const readSetting = async () => {
-    let value: Place = 'editor'
+    let value: Place = can.editor ? 'editor' : 'panel'
     try {
-      const v = (await api.settings()).values.place as Place
+      const v = (await api.settings()).values[key] as Place
       if (places.includes(v)) value = v
     } catch {
       // the last one
     }
     if (!can[value] && chosen && chosen !== value) {
       api.ui.toast('error', `${label[value]} needs BMEditor ${needs[value]}`, `PlantUML stays at ${label[chosen].toLowerCase()}.`)
-      void api.saveSettings?.({ place: chosen })
+      void api.saveSettings?.({ [key]: chosen })
       value = chosen
     }
     chosen = value

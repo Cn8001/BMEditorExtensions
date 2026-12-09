@@ -13,9 +13,9 @@ beside the text, following your typing.
 | Window | A window of its own you can move anywhere, out of the editor's too. It shows the last PlantUML file you had active and opens again when you switch to one, unless you closed it | 0.1.7 and later |
 | Nowhere | Highlighting only | any |
 
-A choice your BMEditor lacks is refused: it goes back to the one before, and
-a notice says which BMEditor it needs. In an older BMEditor, In the editor
-left as the default shows the bottom panel. With the bottom panel or the window,
+Settings offers only what your BMEditor can do: before 0.1.12 there is no
+In the editor, and the bottom panel is the default. A window in a BMEditor
+before 0.1.7 is refused, with a notice. With the bottom panel or the window,
 a PlantUML tab has a view button at its top right, and Ctrl+Shift+V, to
 show its diagrams there again; **PlantUML: Preview** in the command palette
 does the same.
