@@ -1,0 +1,63 @@
+{
+  "name": "plantuml",
+  "displayName": "PlantUML",
+  "version": "0.1.0",
+  "description": "PlantUML diagrams drawn beside their text as you type, by your own plantuml.jar or a PlantUML server.",
+  "icon": "icon.svg",
+  "engines": {
+    "bmeditor": ">=0.1.5"
+  },
+  "languages": [
+    {
+      "id": "plantuml",
+      "label": "PlantUML",
+      "extensions": [
+        ".puml",
+        ".plantuml",
+        ".pu",
+        ".iuml",
+        ".wsd"
+      ],
+      "lineComment": "'",
+      "blockComment": [
+        "/'",
+        "'/"
+      ],
+      "icon": "icon.svg"
+    }
+  ],
+  "settings": [
+    {
+      "key": "jar",
+      "label": "plantuml.jar",
+      "description": "The plantuml.jar that draws the diagrams, run with Java. Empty: the plantuml command on the PATH.",
+      "type": "path"
+    },
+    {
+      "key": "java",
+      "label": "Java",
+      "description": "The java that runs plantuml.jar. Empty: java on the PATH.",
+      "type": "path"
+    },
+    {
+      "key": "server",
+      "label": "PlantUML server",
+      "description": "A PlantUML server to draw with in place of plantuml.jar, such as https://www.plantuml.com/plantuml. Your diagrams are sent to it. Empty: nothing leaves your machine.",
+      "type": "string"
+    }
+  ],
+  "frontend": {
+    "script": "frontend/index.js",
+    "style": "frontend/style.css"
+  },
+  "backend": {
+    "command": "bin/plantuml-host"
+  },
+  "build": {
+    "command": [
+      "make",
+      "dist"
+    ],
+    "output": "dist"
+  }
+}
