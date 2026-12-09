@@ -2,7 +2,7 @@
   "name": "plantuml",
   "displayName": "PlantUML",
   "version": "0.1.0",
-  "description": "PlantUML diagrams drawn beside their text as you type, by your own plantuml.jar or a PlantUML server.",
+  "description": "PlantUML diagrams drawn as you type, in the editor, the bottom panel or a window, by your own plantuml.jar or a PlantUML server.",
   "icon": "icon.svg",
   "engines": {
     "bmeditor": ">=0.1.5"
@@ -27,6 +27,31 @@
     }
   ],
   "settings": [
+    {
+      "key": "place",
+      "label": "Show diagrams",
+      "description": "Where a PlantUML file's diagrams show. In the editor: beside the text, with Source, Split and Preview (BMEditor 0.1.12 and later). Bottom panel: a PlantUML tab there while a PlantUML file is active. Window: a window of its own you can move anywhere (BMEditor 0.1.7 and later). Nowhere: highlighting only. A place your BMEditor lacks is refused.",
+      "type": "string",
+      "default": "editor",
+      "options": [
+        {
+          "value": "editor",
+          "label": "In the editor"
+        },
+        {
+          "value": "panel",
+          "label": "Bottom panel"
+        },
+        {
+          "value": "popup",
+          "label": "Window"
+        },
+        {
+          "value": "off",
+          "label": "Nowhere"
+        }
+      ]
+    },
     {
       "key": "jar",
       "label": "plantuml.jar",

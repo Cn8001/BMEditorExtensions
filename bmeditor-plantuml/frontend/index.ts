@@ -1,48 +1,134 @@
 import { watch } from 'vue'
 import type { ExtensionAPI, Tab } from '../bmext/bmeditor'
-import { panelId, setApi } from './api'
+import { panelId, popupId, setApi, settings, type Place } from './api'
+import { follow } from './follow'
 import { plantuml } from './grammar'
 import Panel from './Panel.vue'
 import Preview from './Preview.vue'
+import Window from './Window.vue'
 
 const isPlantUml = (tab: Tab | undefined) => tab?.language === 'plantuml'
+const places: Place[] = ['editor', 'panel', 'popup', 'off']
+const label: Record<Place, string> = { editor: 'In the editor', panel: 'Bottom panel', popup: 'Window', off: 'Nowhere' }
 
 export default function activate(api: ExtensionAPI) {
   setApi(api)
-  const previewTab = api.ui.previewTab
   api.register({
     languages: [{ id: 'plantuml', support: () => plantuml }],
-    // BMEditor 0.1.12 shows the diagrams beside the text, with its Source,
-    // Split and Preview buttons and Ctrl+Shift+V.
-    previews: [{ id: 'plantuml', label: 'PlantUML', when: isPlantUml, component: Preview }],
+    popups: [{ id: popupId, title: 'PlantUML', component: Window, width: 720, height: 640 }],
+  })
+  // The window runs only its view; the main window draws for it.
+  if (api.ui.inPopup) return
+
+  // What this editor can do: previews of extensions came in 0.1.12,
+  // windows of their own in 0.1.7.
+  const can: Record<Place, boolean> = { editor: !!api.ui.previewTab, panel: true, popup: !!api.ui.openPopup, off: true }
+  const needs: Partial<Record<Place, string>> = { editor: '0.1.12', popup: '0.1.7' }
+
+  // A place this editor lacks is refused: chosen in Settings, it goes back
+  // to the one before, and a notice says why. Left from before, as the
+  // default in an older editor, the bottom panel stands in for it.
+  let chosen: Place | '' = ''
+  const readSetting = async () => {
+    let value: Place = 'editor'
+    try {
+      const v = (await api.settings()).values.place as Place
+      if (places.includes(v)) value = v
+    } catch {
+      // the last one
+    }
+    if (!can[value] && chosen && chosen !== value) {
+      api.ui.toast('error', `${label[value]} needs BMEditor ${needs[value]}`, `PlantUML stays at ${label[chosen].toLowerCase()}.`)
+      void api.saveSettings?.({ place: chosen })
+      value = chosen
+    }
+    chosen = value
+    settings.place = can[value] ? value : 'panel'
+    settings.read = true
+  }
+  void readSetting()
+  watch(
+    () => api.ide.settingsOpen,
+    (open) => {
+      if (!open) void readSetting()
+    },
+  )
+
+  const active = () => {
+    const t = api.ui.activeTab()
+    return isPlantUml(t) ? t : undefined
+  }
+
+  // In the editor: the Source, Split and Preview buttons and Ctrl+Shift+V.
+  const preview = { id: 'plantuml', label: 'PlantUML', when: isPlantUml, component: Preview }
+  const panel = { id: panelId, label: 'PlantUML', component: Panel }
+  let windowClosed = false // closed by hand: it does not open again by itself
+  let drawer: ReturnType<typeof follow> | null = null
+
+  const show = () => {
+    const tab = active()
+    if (!tab) return
+    if (settings.place === 'editor') api.ui.previewTab?.(tab.id, 'split')
+    else if (settings.place === 'panel') api.ui.showPanel(panelId)
+    else if (settings.place === 'popup') {
+      windowClosed = false
+      void api.ui.openPopup?.(popupId)
+    }
+  }
+  api.register({
     commands: [
       {
         id: 'plantuml-preview',
         label: 'PlantUML: Preview',
         icon: 'open-preview',
-        when: () => isPlantUml(api.ui.activeTab()),
-        run: () => (previewTab ? previewTab(api.ide.activeId, 'split') : api.ui.showPanel(panelId)),
+        when: () => settings.place !== 'off' && !!active(),
+        run: show,
       },
     ],
   })
-  if (previewTab) return
 
-  // An older editor: the diagrams go in the bottom panel, which has a
-  // PlantUML tab only while a PlantUML file is the active tab.
-  const panel = { id: panelId, label: 'PlantUML', component: Panel }
   watch(
-    () => isPlantUml(api.ui.activeTab()),
-    (on, was) => {
-      if (on === was) return
-      api.register({ panels: on ? [panel] : [] })
-      if (on) {
-        api.ui.showPanel(panelId)
-        return
+    () => [settings.read, settings.place, active()?.id ?? ''] as const,
+    ([read, place, tabId], old) => {
+      if (!read) return
+      const placeChanged = !old || old[1] !== place || !old[0]
+      if (placeChanged) {
+        api.register({ previews: place === 'editor' ? [preview] : [] })
+        if (place !== 'popup') {
+          drawer?.stop()
+          drawer = null
+          if (api.ui.popupOpen?.(popupId)) void api.ui.closePopup?.(popupId)
+        }
       }
-      // The bottom panel showed the diagrams: it shows Problems instead.
-      const bottom = api.ide.panel as { tab?: string } | undefined
-      if (bottom?.tab === panelId) bottom.tab = 'problems'
+
+      // The bottom panel has a PlantUML tab only while a PlantUML file is
+      // the active tab.
+      const inPanel = place === 'panel' && !!tabId
+      const hadPanel = !!old && old[1] === 'panel' && !!old[2]
+      if (inPanel !== hadPanel || placeChanged) {
+        api.register({ panels: inPanel ? [panel] : [] })
+        if (inPanel) api.ui.showPanel(panelId)
+        else {
+          // The bottom panel showed the diagrams: it shows Problems instead.
+          const bottom = api.ide.panel as { tab?: string } | undefined
+          if (bottom?.tab === panelId) bottom.tab = 'problems'
+        }
+      }
+
+      // The window shows the last PlantUML file's diagrams; it opens when
+      // one becomes the active tab, unless it was closed by hand.
+      if (place === 'popup') {
+        drawer ??= follow(active, true)
+        if (tabId && (placeChanged || old?.[2] !== tabId) && !windowClosed && !api.ui.popupOpen?.(popupId)) void api.ui.openPopup?.(popupId)
+      }
     },
     { immediate: true },
+  )
+  // A window the user closes stays closed until PlantUML: Preview.
+  watch(
+    () => api.ui.popupOpen?.(popupId) ?? false,
+    (open, was) => {
+      if (was && !open && settings.place === 'popup') windowClosed = true
+    },
   )
 }

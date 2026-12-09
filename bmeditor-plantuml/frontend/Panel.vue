@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { onBeforeUnmount } from 'vue'
 import { api } from './api'
-import Preview from './Preview.vue'
+import { follow } from './follow'
+import Diagrams from './Diagrams.vue'
 
-// The preview in the bottom panel, for an editor older than 0.1.12, which
-// has no previews of extensions: the active tab's diagrams. The panel is
-// there only while a PlantUML tab is active.
+// The diagrams in the bottom panel: the active tab's. The panel is there
+// only while a PlantUML tab is active.
 
-const tab = computed(() => {
+const { drawing, stop } = follow(() => {
   const t = api.ui.activeTab()
   return t?.language === 'plantuml' ? t : undefined
 })
+onBeforeUnmount(stop)
 </script>
 
 <template>
-  <Preview v-if="tab" :key="tab.id" :tab="tab" />
+  <Diagrams :drawing="drawing" />
 </template>

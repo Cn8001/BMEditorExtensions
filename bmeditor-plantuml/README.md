@@ -4,11 +4,19 @@
 `.pu`, `.iuml` and `.wsd` files are highlighted, and their diagrams are drawn
 beside the text, following your typing.
 
-In BMEditor 0.1.12 and later the diagrams open in the editor itself, as the
-HTML and OpenAPI previews do: **Source**, **Split** and **Preview** at the
-top right of the tab, or Ctrl+Shift+V. **PlantUML: Preview** in the command
-palette opens Split. In an older BMEditor they show in a **PlantUML** panel
-at the bottom, which is there only while a PlantUML file is the active tab.
+**Show diagrams** in Settings (Ctrl+,) says where they show:
+
+| Choice | Where | BMEditor |
+|---|---|---|
+| In the editor (default) | Beside the text, as the HTML and OpenAPI previews: **Source**, **Split** and **Preview** at the top right of the tab, or Ctrl+Shift+V | 0.1.12 and later |
+| Bottom panel | A **PlantUML** tab in the bottom panel, there only while a PlantUML file is the active tab | any |
+| Window | A window of its own you can move anywhere, out of the editor's too. It shows the last PlantUML file you had active and opens again when you switch to one, unless you closed it | 0.1.7 and later |
+| Nowhere | Highlighting only | any |
+
+A choice your BMEditor lacks is refused: it goes back to the one before, and
+a notice says which BMEditor it needs. In an older BMEditor, In the editor
+left as the default shows the bottom panel. **PlantUML: Preview** in the
+command palette shows the active file's diagrams where the setting says.
 
 A file may hold several diagrams, `@startuml` to `@enduml` each (or
 `@startmindmap`, `@startgantt` and the rest); they show one under another.
