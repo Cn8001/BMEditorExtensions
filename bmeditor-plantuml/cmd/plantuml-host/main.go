@@ -53,7 +53,7 @@ func main() {
 		if dir == "" && p.Path != "" {
 			dir = filepath.Dir(p.Path)
 		}
-		out, err := r.Render(ctx, render.Config{Server: c.Setting("server"), Java: c.Setting("java"), Jar: c.Setting("jar"), Dir: dir}, p.Text)
+		out, err := r.Render(ctx, render.Config{With: c.Setting("drawWith"), Server: c.Setting("server"), Jar: c.Setting("jar"), Dir: dir}, p.Text)
 		if p.Share && ctx.Err() == nil {
 			d := drawing{Path: p.Path, Name: p.Name, Diagrams: out}
 			if err != nil {

@@ -9,8 +9,12 @@
   a PlantUML tab of the bottom panel while a PlantUML file is active, in a
   window of their own (BMEditor 0.1.7), or nowhere. A choice the editor
   lacks is refused.
-- Drawn by your plantuml.jar with Java, or the plantuml command, kept
-  running so a diagram draws in a fraction of a second; or by a PlantUML
-  server named in Settings.
+- A view button at the top right of a PlantUML tab, and Ctrl+Shift+V, show
+  the diagrams in the panel or the window, where the editor has no Source,
+  Split and Preview buttons for them.
+- Draw with in Settings: the plantuml command, a plantuml.jar run with
+  Java, or a PlantUML server, each with only the field it needs. The
+  command and the jar are kept running, so a diagram draws in a fraction
+  of a second.
 - A diagram PlantUML cannot read shows as its error, and the error goes to
   Problems on its line.

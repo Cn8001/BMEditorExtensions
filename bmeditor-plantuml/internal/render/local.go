@@ -2,10 +2,12 @@ package render
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,26 +22,47 @@ type local struct {
 	done chan struct{}
 }
 
-// command is how PlantUML is run: the jar with Java, else the plantuml
+// command is how PlantUML is run: the jar with Java, or the plantuml
 // command on the PATH.
 func command(c Config) ([]string, error) {
-	if c.Jar != "" {
-		if _, err := os.Stat(c.Jar); err != nil {
-			return nil, fmt.Errorf("plantuml.jar: %w", err)
+	if c.With != "jar" {
+		p, err := exec.LookPath("plantuml")
+		if err != nil {
+			return nil, ErrNoPlantUML
 		}
-		java := c.Java
-		if java == "" {
-			java = "java"
-		}
-		if _, err := exec.LookPath(java); err != nil {
-			return nil, fmt.Errorf("no Java to run plantuml.jar (%s): install it, or set its path in Settings", java)
-		}
-		return []string{java, "-Djava.awt.headless=true", "-jar", c.Jar}, nil
-	}
-	if p, err := exec.LookPath("plantuml"); err == nil {
 		return []string{p}, nil
 	}
-	return nil, ErrNoPlantUML
+	if c.Jar == "" {
+		return nil, fmt.Errorf("no plantuml.jar: set it in Settings")
+	}
+	if _, err := os.Stat(c.Jar); err != nil {
+		return nil, fmt.Errorf("plantuml.jar: %w", err)
+	}
+	java, err := findJava()
+	if err != nil {
+		return nil, err
+	}
+	return []string{java, "-Djava.awt.headless=true", "-jar", c.Jar}, nil
+}
+
+// findJava is JAVA_HOME's java, else the one on the PATH.
+func findJava() (string, error) {
+	if home := os.Getenv("JAVA_HOME"); home != "" {
+		for _, name := range []string{"java", "java.exe"} {
+			if p := filepath.Join(home, "bin", name); fileExists(p) {
+				return p, nil
+			}
+		}
+	}
+	if p, err := exec.LookPath("java"); err == nil {
+		return p, nil
+	}
+	return "", errors.New("no Java to run plantuml.jar: install it, or set JAVA_HOME")
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
 }
 
 func startLocal(c Config) (*local, error) {

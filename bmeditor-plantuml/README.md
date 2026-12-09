@@ -15,8 +15,10 @@ beside the text, following your typing.
 
 A choice your BMEditor lacks is refused: it goes back to the one before, and
 a notice says which BMEditor it needs. In an older BMEditor, In the editor
-left as the default shows the bottom panel. **PlantUML: Preview** in the
-command palette shows the active file's diagrams where the setting says.
+left as the default shows the bottom panel. With the bottom panel or the window,
+a PlantUML tab has a view button at its top right, and Ctrl+Shift+V, to
+show its diagrams there again; **PlantUML: Preview** in the command palette
+does the same.
 
 A file may hold several diagrams, `@startuml` to `@enduml` each (or
 `@startmindmap`, `@startgantt` and the rest); they show one under another.
@@ -28,18 +30,19 @@ error goes to Problems on its line.
 
 ## Drawing
 
-The extension needs a PlantUML to draw with. In Settings (Ctrl+,):
+The extension needs a PlantUML to draw with. **Draw with** in Settings
+picks it, and shows only what that choice needs:
 
-- **plantuml.jar**: the jar, from the
-  [PlantUML downloads](https://plantuml.com/download), run with **Java**
-  (java on the PATH when left empty). Left empty, the `plantuml` command on
-  the PATH is used, such as `apt install plantuml` or `brew install plantuml`
-  give.
-- **PlantUML server**: draw with a server instead, such as
-  `https://www.plantuml.com/plantuml` or one of your own. Your diagrams are
-  sent to it; with it empty, nothing leaves your machine.
+- **The plantuml command** (the default): the one on the PATH, such as
+  `apt install plantuml` or `brew install plantuml` give.
+- **plantuml.jar**: a jar from the [PlantUML downloads](https://plantuml.com/download),
+  picked in **plantuml.jar**, run with Java (`JAVA_HOME`'s, else the `java`
+  on the PATH).
+- **PlantUML server**: `https://www.plantuml.com/plantuml` or one of your
+  own, in **Server**. Your diagrams are sent to it; with the other two,
+  nothing leaves your machine.
 
-PlantUML is started once, the first time a diagram is drawn, and kept
+The command and the jar are started once, the first time a diagram is drawn, and kept
 running on a port of 127.0.0.1 only, so later drawings take a fraction of a
 second. It runs in the open folder, so `!include` paths are read from
 there. Most diagrams need nothing more; class, component and state diagrams

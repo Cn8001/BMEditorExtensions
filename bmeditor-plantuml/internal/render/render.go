@@ -12,12 +12,13 @@ import (
 	"time"
 )
 
-// Config says where diagrams are drawn: Server when it is set, else a
-// PlantUML the renderer runs itself, from Jar with Java or from the
-// plantuml command, in Dir so that !include finds the project's files.
+// Config says what draws the diagrams. With: "server" is the PlantUML
+// server at Server; "jar" is Jar run with Java; else the plantuml command.
+// A PlantUML the renderer runs runs in Dir, so that !include finds the
+// project's files.
 type Config struct {
+	With   string
 	Server string
-	Java   string
 	Jar    string
 	Dir    string
 }
@@ -31,8 +32,11 @@ type Diagram struct {
 	Line  int    `json:"line"`
 }
 
+// DefaultServer is the server the Server setting starts with.
+const DefaultServer = "https://www.plantuml.com/plantuml"
+
 // ErrNoPlantUML is a local PlantUML that is not there.
-var ErrNoPlantUML = errors.New("no PlantUML: set its plantuml.jar (and Java) or a PlantUML server in Settings, or put plantuml on the PATH")
+var ErrNoPlantUML = errors.New("no plantuml command on the PATH: install PlantUML, or pick plantuml.jar or a PlantUML server in Settings")
 
 // Renderer draws diagrams, keeping the PlantUML it runs between calls, so
 // Java starts once.
@@ -67,9 +71,16 @@ func (r *Renderer) Render(ctx context.Context, c Config, text string) ([]Diagram
 // base is the server's URL, under which /svg/<diagram> draws one, after
 // starting the local one when that is what c asks for.
 func (r *Renderer) base(c Config) (string, error) {
-	if s := strings.TrimRight(strings.TrimSpace(c.Server), "/"); s != "" {
-		return s, nil
+	if c.With == "server" {
+		// The local PlantUML is no longer needed.
+		r.Close()
+		if s := strings.TrimRight(strings.TrimSpace(c.Server), "/"); s != "" {
+			return s, nil
+		}
+		return DefaultServer, nil
 	}
+	// Only what the local PlantUML runs from restarts it.
+	c.Server = ""
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.local != nil && (r.config != c || !r.local.alive()) {

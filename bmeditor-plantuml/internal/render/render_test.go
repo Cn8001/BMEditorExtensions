@@ -86,7 +86,7 @@ func TestRenderThroughServer(t *testing.T) {
 	defer srv.Close()
 
 	// Act
-	got, err := New().Render(context.Background(), Config{Server: srv.URL + "/plantuml/"}, "@startuml\nA -> B\n@enduml\n@startuml\nfoo\n@enduml")
+	got, err := New().Render(context.Background(), Config{With: "server", Server: srv.URL + "/plantuml/"}, "@startuml\nA -> B\n@enduml\n@startuml\nfoo\n@enduml")
 
 	// Assert
 	if err != nil {
@@ -99,7 +99,7 @@ func TestRenderThroughServer(t *testing.T) {
 }
 
 func TestNoPlantUML(t *testing.T) {
-	// Arrange: no jar and no plantuml on the PATH.
+	// Arrange: no plantuml on the PATH.
 	t.Setenv("PATH", t.TempDir())
 
 	// Act
@@ -121,7 +121,7 @@ func TestLocal(t *testing.T) {
 	defer r.Close()
 
 	// Act
-	got, err := r.Render(context.Background(), Config{Jar: jar, Dir: t.TempDir()}, "@startuml\nBob -> Alice : hello\n@enduml\n@startuml\nfoo bar ->\n@enduml\n")
+	got, err := r.Render(context.Background(), Config{With: "jar", Jar: jar, Dir: t.TempDir()}, "@startuml\nBob -> Alice : hello\n@enduml\n@startuml\nfoo bar ->\n@enduml\n")
 
 	// Assert
 	if err != nil {
@@ -129,5 +129,15 @@ func TestLocal(t *testing.T) {
 	}
 	if len(got) != 2 || !strings.Contains(got[0].SVG, "<svg") || got[0].Error != "" || got[1].Error == "" || got[1].Line != 4 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestJarNotSet(t *testing.T) {
+	// Act
+	_, err := New().Render(context.Background(), Config{With: "jar"}, "A -> B")
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "no plantuml.jar") {
+		t.Fatalf("got %v", err)
 	}
 }

@@ -53,22 +53,44 @@
       ]
     },
     {
-      "key": "jar",
-      "label": "plantuml.jar",
-      "description": "The plantuml.jar that draws the diagrams, run with Java. Empty: the plantuml command on the PATH.",
-      "type": "path"
+      "key": "drawWith",
+      "label": "Draw with",
+      "description": "What draws the diagrams. The plantuml command: the one on the PATH, as apt install plantuml or brew install plantuml give. plantuml.jar: a jar you downloaded, run with Java (JAVA_HOME's, else the one on the PATH). PlantUML server: your diagrams are sent to it; with the other two nothing leaves your machine.",
+      "type": "string",
+      "default": "command",
+      "options": [
+        {
+          "value": "command",
+          "label": "The plantuml command"
+        },
+        {
+          "value": "jar",
+          "label": "plantuml.jar"
+        },
+        {
+          "value": "server",
+          "label": "PlantUML server"
+        }
+      ]
     },
     {
-      "key": "java",
-      "label": "Java",
-      "description": "The java that runs plantuml.jar. Empty: java on the PATH.",
-      "type": "path"
+      "key": "jar",
+      "label": "plantuml.jar",
+      "description": "The plantuml.jar to run, from plantuml.com/download.",
+      "type": "path",
+      "when": {
+        "drawWith": "jar"
+      }
     },
     {
       "key": "server",
-      "label": "PlantUML server",
-      "description": "A PlantUML server to draw with in place of plantuml.jar, such as https://www.plantuml.com/plantuml. Your diagrams are sent to it. Empty: nothing leaves your machine.",
-      "type": "string"
+      "label": "Server",
+      "description": "The PlantUML server's address. Your diagrams are sent to it.",
+      "type": "string",
+      "default": "https://www.plantuml.com/plantuml",
+      "when": {
+        "drawWith": "server"
+      }
     }
   ],
   "frontend": {
