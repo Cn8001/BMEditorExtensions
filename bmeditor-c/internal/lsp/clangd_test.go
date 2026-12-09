@@ -340,13 +340,32 @@ func TestClangd_AFilesParseShowsAsProgress(t *testing.T) {
 	e.waitFor("textDocument/publishDiagnostics", main)
 	_, before := e.await2(2, request(2, "textDocument/hover", main, 9, 3))
 
-	// Assert
+	// Assert: clangd may say the file is idle, which ends the parse, after
+	// it has answered the hover.
 	token := "bmeditor-clangd-parse " + uri(main)
+	msgs := append(e.held, before...)
 	var kinds []string
-	for _, p := range parseProgress(t, append(e.held, before...)) {
-		if rest, ok := strings.CutPrefix(p, token+" "); ok {
-			kinds = append(kinds, strings.Fields(rest)[0])
+	deadline := time.After(60 * time.Second)
+	for {
+		kinds = kinds[:0]
+		for _, p := range parseProgress(t, msgs) {
+			if rest, ok := strings.CutPrefix(p, token+" "); ok {
+				kinds = append(kinds, strings.Fields(rest)[0])
+			}
 		}
+		if len(kinds) > 0 && kinds[len(kinds)-1] == "end" {
+			break
+		}
+		select {
+		case m, ok := <-e.msgs:
+			if !ok {
+				t.Fatalf("the relay closed waiting for the parse's end; log:\n%s", e.log.String())
+			}
+			msgs = append(msgs, m)
+			continue
+		case <-deadline:
+		}
+		break
 	}
 	if len(kinds) < 2 || kinds[0] != "begin" || kinds[len(kinds)-1] != "end" {
 		t.Fatalf("the parse of main.cpp as progress: %v; log:\n%s", kinds, e.log.String())
