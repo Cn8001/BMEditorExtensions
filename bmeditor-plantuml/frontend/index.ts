@@ -6,15 +6,23 @@ import { plantuml } from './grammar'
 import Panel from './Panel.vue'
 import Preview from './Preview.vue'
 import Window from './Window.vue'
+import { viewButton } from './viewButton'
 
 const isPlantUml = (tab: Tab | undefined) => tab?.language === 'plantuml'
 const places: Place[] = ['editor', 'panel', 'popup', 'off']
+let show = () => {}
 const label: Record<Place, string> = { editor: 'In the editor', panel: 'Bottom panel', popup: 'Window', off: 'Nowhere' }
 
 export default function activate(api: ExtensionAPI) {
   setApi(api)
+  // The tab's own view button, for when the editor's are not there.
+  const button = viewButton({
+    shown: () => settings.read && settings.place !== 'off' && settings.place !== 'editor',
+    title: () => (settings.place === 'popup' ? 'Show the diagrams in their window' : 'Show the diagrams in the bottom panel') + ' (Ctrl+Shift+V)',
+    click: () => show(),
+  })
   api.register({
-    languages: [{ id: 'plantuml', support: () => plantuml }],
+    languages: [{ id: 'plantuml', support: () => (api.ui.inPopup ? plantuml : [plantuml, button]) }],
     popups: [{ id: popupId, title: 'PlantUML', component: Window, width: 720, height: 640 }],
   })
   // The window runs only its view; the main window draws for it.
@@ -65,7 +73,7 @@ export default function activate(api: ExtensionAPI) {
   let windowClosed = false // closed by hand: it does not open again by itself
   let drawer: ReturnType<typeof follow> | null = null
 
-  const show = () => {
+  show = () => {
     const tab = active()
     if (!tab) return
     if (settings.place === 'editor') api.ui.previewTab?.(tab.id, 'split')
@@ -82,9 +90,16 @@ export default function activate(api: ExtensionAPI) {
         label: 'PlantUML: Preview',
         icon: 'open-preview',
         when: () => settings.place !== 'off' && !!active(),
-        run: show,
+        run: () => show(),
       },
     ],
+    // Ctrl+Shift+V, where the editor does not take it for its own preview.
+    keydown: (e) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== 'v') return false
+      if (!active() || settings.place === 'off' || settings.place === 'editor') return false
+      show()
+      return true
+    },
   })
 
   watch(

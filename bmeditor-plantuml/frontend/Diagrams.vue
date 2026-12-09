@@ -94,3 +94,19 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 </style>
+<style>
+.puml-modes {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  z-index: 4;
+  display: flex;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+}
+.puml-modes[hidden] {
+  display: none;
+}
+</style>
