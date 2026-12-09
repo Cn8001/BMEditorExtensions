@@ -51,6 +51,11 @@ export interface Contributions {
   // state: what the view does to tabs, notices and Settings happens in the
   // main window, and ui.inPopup is true there.
   popups?: { id: string; title: string; component: Component; width?: number; height?: number }[]
+  // previews render a tab beside or instead of its text, as the editor's
+  // own Markdown, HTML and OpenAPI previews do: the Source, Split and
+  // Preview buttons and Ctrl+Shift+V (BMEditor 0.1.12 and later). when picks
+  // the tabs; the component gets the tab as a prop.
+  previews?: { id: string; label: string; when: (tab: Tab) => boolean; component: Component }[]
   // sidebar adds views to the sidebar, each with a button in its switch
   // (BMEditor 0.1.5 and later). One with replaces: 'explorer' is another
   // view of the Explorer while when holds, beside its files, as Rider
@@ -179,6 +184,10 @@ export interface ExtensionAPI {
     closePopup?(id: string): Promise<void>
     popupOpen?(id: string): boolean
     inPopup?: boolean
+    // previewTab shows a tab that has a preview as source, split or preview
+    // (BMEditor 0.1.12 and later): an older editor, which has no previews,
+    // lacks it.
+    previewTab?(id: string, view: 'edit' | 'split' | 'preview'): void
   }
   paths: { relativeTo(root: string, path: string): string }
   components: {

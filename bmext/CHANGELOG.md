@@ -5,6 +5,14 @@ manager, the SDKs and bmx. The version is in VERSION; its section here
 becomes the notes of its release (scripts/release-bmext.sh), and a version
 is released only when it has one.
 
+## 0.3.1
+
+- `previews` in `register`: render a tab beside or instead of its text, as
+  the editor's own Markdown, HTML and OpenAPI previews do, with the Source,
+  Split and Preview buttons and Ctrl+Shift+V. `ui.previewTab(id, view)`
+  switches a tab's view. Needs BMEditor 0.1.12; an older editor has no
+  `ui.previewTab`, which is how a script tells.
+
 ## 0.3.0
 
 - `detectIf` on a project kind: rules that look inside a top-level file,

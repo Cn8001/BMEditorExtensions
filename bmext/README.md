@@ -219,4 +219,7 @@ types and the Vue compiler.
 editor lacks is `undefined` there. From BMEditor 0.1.10, `api.debug.start`
 starts a debug session from launch arguments the script computes,
 `api.lsp.request` and `api.lsp.on` reach a language's server, and
-`formatOnSave` in `register` formats a tab before it is saved.
+`formatOnSave` in `register` formats a tab before it is saved. From
+BMEditor 0.1.12, `previews` in `register` renders a tab beside its text,
+with the editor's Source, Split and Preview buttons, and `ui.previewTab`
+switches between them.
