@@ -153,7 +153,14 @@ the repository itself is the extension.
   environment. `cleanup` lists files to remove when the session ends,
   what prepare built; only a file prepare made is removed, so one that was
   there before stays. Breakpoints, stepping, inline values and the Run
-  and Debug view then work as they do for Go.
+  and Debug view then work as they do for Go. `entry` is the function F10
+  and F11 stop on when they start a program (`main` when left out, such
+  as `Program.Main` for C#); an adapter without function breakpoints runs
+  to the first breakpoint instead. `stdinArg` names the launch argument
+  that takes a file the program reads its standard input from, when the
+  adapter has one (Delve's `stdinFrom`): the editor passes a pipe the Debug
+  Console writes to, so the program can be given input while it is
+  debugged. Both need BMEditor 0.1.12; an older editor ignores them.
 - `settings`: `type` is string, secret, boolean or path; `scope` is global
   (Settings, Ctrl+,), project (Project Settings) or both, the project's
   value winning. Secrets stay in Go: the backend gets them, the window

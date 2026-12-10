@@ -95,6 +95,16 @@ type Debugger struct {
 	// ${fileDirname}, ${fileBasename} and ${fileBasenameNoExtension} are
 	// filled in; the project's run arguments and environment are added.
 	Launch map[string]any `json:"launch,omitempty"`
+	// Entry is the function F10 and F11 stop on when they start a program,
+	// as a function breakpoint: Program.Main, or main.main for Go. "main"
+	// when left out; an adapter without function breakpoints runs to the
+	// first breakpoint instead.
+	Entry string `json:"entry,omitempty"`
+	// StdinArg is the launch argument that names a file the program reads
+	// its standard input from, when the adapter has one (Delve's stdinFrom).
+	// The editor gives it a pipe the Debug Console writes to; without it the
+	// program gets no input while it is debugged.
+	StdinArg string `json:"stdinArg,omitempty"`
 }
 
 // Setting is one value the extension reads. Global settings are in the
@@ -176,6 +186,7 @@ type Build struct {
 var (
 	namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 	idPattern   = regexp.MustCompile(`^[a-z][a-z0-9_+-]{0,63}$`)
+	argPattern  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 )
 
 // Read loads and checks the manifest of the extension in dir.
@@ -278,6 +289,12 @@ func (m Manifest) Validate() error {
 		debuggerIDs[d.ID] = true
 		if d.Transport != "" && d.Transport != "stdio" && d.Transport != "tcp" {
 			return bad("debugger %s: transport %q is not stdio or tcp", d.ID, d.Transport)
+		}
+		if d.Entry != strings.TrimSpace(d.Entry) {
+			return bad("debugger %s: entry %q has spaces around it", d.ID, d.Entry)
+		}
+		if d.StdinArg != "" && !argPattern.MatchString(d.StdinArg) {
+			return bad("debugger %s: stdinArg %q is not a launch argument's name", d.ID, d.StdinArg)
 		}
 		if rel, ok := strings.CutPrefix(d.Command[0], "./"); ok {
 			paths = append(paths, rel)

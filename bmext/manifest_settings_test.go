@@ -60,3 +60,29 @@ func TestValidate_DetectIfRules(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_DebuggerEntryAndStdinArg(t *testing.T) {
+	// Arrange
+	debugger := func(entry, stdinArg string) Manifest {
+		return Manifest{Name: "c", Version: "0.1.0", Debuggers: []Debugger{{ID: "gdb", Languages: []string{"c"}, Command: []string{"gdb", "-i", "dap"}, Entry: entry, StdinArg: stdinArg}}}
+	}
+	cases := []struct {
+		name string
+		m    Manifest
+		ok   bool
+	}{
+		{"neither", debugger("", ""), true},
+		{"a C# entry and Delve's stdin argument", debugger("Program.Main", "stdinFrom"), true},
+		{"an entry with spaces around it", debugger(" main", ""), false},
+		{"a stdin argument that is no name", debugger("", "stdin-from"), false},
+	}
+	for _, c := range cases {
+		// Act
+		err := c.m.Validate()
+
+		// Assert
+		if (err == nil) != c.ok || (err != nil && !errors.Is(err, ErrInvalid)) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

@@ -5,6 +5,14 @@ manager, the SDKs and bmx. The version is in VERSION; its section here
 becomes the notes of its release (scripts/release-bmext.sh), and a version
 is released only when it has one.
 
+## 0.3.2
+
+- `entry` on a debugger: the function F10 and F11 stop on when they start
+  a program, `main` when left out. `stdinArg`: the launch argument naming
+  a file the program reads its standard input from, so the Debug Console
+  can type into a program being debugged. Both need BMEditor 0.1.12; an
+  older editor ignores them.
+
 ## 0.3.1
 
 - `previews` in `register`: render a tab beside or instead of its text, as
