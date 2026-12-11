@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"bmeditor-c/internal/compdb"
 	"bmeditor-c/internal/model"
@@ -31,13 +32,23 @@ func (Provider) Detect(root string) int {
 	return 0
 }
 
-func (Provider) Load(_ context.Context, root string, _ provider.Options) (*model.Workspace, error) {
+func (Provider) Load(_ context.Context, root string, o provider.Options) (*model.Workspace, error) {
 	path := filepath.Join(root, compdb.Name)
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("no %s in %s", compdb.Name, root)
 	}
 	name := filepath.Base(filepath.Clean(root))
 	ws := &model.Workspace{System: "compdb", Root: root, Name: name, State: "ready"}
+	// The database names no program: Run and Debug start the one the
+	// project's settings name, as in a Makefile project.
+	if program := strings.TrimSpace(o.Settings.Raw["program"]); program != "" {
+		if !filepath.IsAbs(program) {
+			program = filepath.Join(root, program)
+		}
+		id := filepath.Base(program)
+		ws.Targets = []model.Target{{ID: id, Name: id, Artifact: program, Dir: root, Runnable: true}}
+	}
+	ws.Startup = provider.Startup(ws.Targets, o.Settings)
 	project := &model.Item{Kind: model.KindProject, Name: name, Path: root, Children: model.FileTree(root, model.Sources(root, 20000))}
 	ws.Solution = &model.Solution{Name: name, Items: []*model.Item{project, {Kind: model.KindFile, Name: compdb.Name, Path: path}}}
 	return ws, nil
@@ -49,7 +60,18 @@ func (Provider) Commands(_ context.Context, ws *model.Workspace, _ provider.Opti
 	return compdb.Read(filepath.Join(ws.Root, compdb.Name))
 }
 
-// Build is the build system's own: the database does not say how to run it.
-func (Provider) Build(_ *model.Workspace, _ provider.Options, verb, _ string) (model.Exec, error) {
-	return model.Exec{}, fmt.Errorf("%w: %s from a compile_commands.json alone", provider.ErrUnsupported, verb)
+// Build is the build system's own, which the database does not name: the
+// project's buildCommand (Unreal's Build.sh), run from the folder. Without
+// one there is nothing to build, and so nothing Run and Debug can build
+// first.
+func (Provider) Build(ws *model.Workspace, o provider.Options, verb, _ string) (model.Exec, error) {
+	argv := compdb.SplitCommand(strings.TrimSpace(o.Settings.Raw["buildCommand"]))
+	if verb != provider.VerbBuild || len(argv) == 0 {
+		return model.Exec{}, fmt.Errorf("%w: %s from a compile_commands.json alone", provider.ErrUnsupported, verb)
+	}
+	program := argv[0]
+	if !filepath.IsAbs(program) && strings.ContainsAny(program, `/\`) {
+		program = filepath.Join(ws.Root, program)
+	}
+	return model.Exec{Program: program, Args: argv[1:], Dir: ws.Root, Parser: "gcc"}, nil
 }
