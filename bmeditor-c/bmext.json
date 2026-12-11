@@ -1,7 +1,7 @@
 {
   "name": "c",
   "displayName": "C/C++",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "C and C++ for BMEditor: clangd IntelliSense, a Solution Explorer for .sln and .vcxproj solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.10" },

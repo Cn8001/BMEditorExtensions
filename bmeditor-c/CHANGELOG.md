@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- Run and Debug work again in a folder read from its `compile_commands.json`
+  (Unreal's), where 0.2.2 left them disabled: the `program` setting names
+  what they start, and the new `buildCommand` setting is what Build runs,
+  and what Run and Debug build with first.
+
 ## 0.2.2
 
 - A folder with a `compile_commands.json` at its root, such as one
