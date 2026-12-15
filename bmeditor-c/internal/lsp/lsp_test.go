@@ -71,6 +71,33 @@ func TestDrivers_AbsoluteAndOnce(t *testing.T) {
 	}
 }
 
+func TestDrivers_LooksUpEachNameOnce(t *testing.T) {
+	// Arrange: as an Unreal solution's database, each command naming
+	// clang-cl without a folder; and a name PATH does not have.
+	dir := t.TempDir()
+	var cmds []model.Command
+	for i := 0; i < 1000; i++ {
+		cmds = append(cmds,
+			model.Command{Directory: "/w", File: "/w/a.cpp", Arguments: []string{"clang-cl", "/c", "/w/a.cpp"}},
+			model.Command{Directory: "/w", File: "/w/b.c", Arguments: []string{"no-such-compiler-here", "-c", "/w/b.c"}})
+	}
+	if _, err := compdb.Write(dir, cmds); err != nil {
+		t.Fatal(err)
+	}
+	calls := map[string]int{}
+	real := lookPath
+	lookPath = func(name string) (string, error) { calls[name]++; return real(name) }
+	t.Cleanup(func() { lookPath = real })
+
+	// Act
+	drivers(dir)
+
+	// Assert
+	if calls["clang-cl"] != 1 || calls["no-such-compiler-here"] != 1 {
+		t.Fatalf("lookups %v, want one a name", calls)
+	}
+}
+
 func TestRootOf_TheEditorsFolder(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()

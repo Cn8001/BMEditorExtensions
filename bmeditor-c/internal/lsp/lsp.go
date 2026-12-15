@@ -121,6 +121,11 @@ func drivers(dir string) []string {
 		return nil
 	}
 	seen := map[string]bool{}
+	// Each name is looked up once, a miss too: an Unreal solution's database
+	// names clang-cl in each of its tens of thousands of commands, and on
+	// Windows a lookup tries every folder of PATH with every PATHEXT, which
+	// held clangd's start for minutes, past the editor's wait.
+	found := map[string]string{}
 	var out []string
 	for _, c := range cmds {
 		if len(c.Arguments) == 0 {
@@ -128,11 +133,15 @@ func drivers(dir string) []string {
 		}
 		bin := c.Arguments[0]
 		if !filepath.IsAbs(bin) {
-			found, err := exec.LookPath(bin)
-			if err != nil {
+			p, ok := found[bin]
+			if !ok {
+				p, _ = lookPath(bin) // "" when it is not found
+				found[bin] = p
+			}
+			if p == "" {
 				continue
 			}
-			bin = found
+			bin = p
 		}
 		if base := strings.ToLower(filepath.Base(bin)); strings.HasPrefix(base, "clang-cl") || strings.HasPrefix(base, "cl.") || base == "cl" {
 			continue // clangd knows MSVC's folders without asking
@@ -144,6 +153,10 @@ func drivers(dir string) []string {
 	}
 	return out
 }
+
+// lookPath finds a database's compiler named without a folder; a test
+// counts its calls.
+var lookPath = exec.LookPath
 
 // maxDriversRead is the biggest database drivers reads.
 const maxDriversRead = 32 << 20
