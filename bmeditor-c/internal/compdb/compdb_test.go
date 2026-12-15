@@ -111,10 +111,72 @@ func TestSplitCommand_KeepsWindowsPaths(t *testing.T) {
 	}
 }
 
-func TestCompilers_AreTheAbsoluteOnesOnce(t *testing.T) {
-	gcc, _ := filepath.Abs(filepath.Join("opt", "arm", "bin", "arm-none-eabi-gcc"))
-	cmds := []model.Command{{Arguments: []string{gcc}}, {Arguments: []string{"clang"}}, {Arguments: []string{gcc}}}
-	if got := Compilers(cmds); !reflect.DeepEqual(got, []string{gcc}) {
-		t.Fatalf("got %q", got)
+func TestDrivers_AbsoluteOnceWithoutMSVCs(t *testing.T) {
+	// Arrange
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths are Unix ones")
+	}
+	cmds := []model.Command{
+		{Arguments: []string{"/opt/arm/bin/arm-none-eabi-gcc", "-c", "/w/a.c"}},
+		{Arguments: []string{"/opt/arm/bin/arm-none-eabi-gcc", "-c", "/w/b.c"}},
+		{Arguments: []string{"sh", "-c", "/w/c.c"}},
+		{Arguments: []string{"no-such-compiler-here", "-c", "/w/d.c"}},
+		{Arguments: []string{"/x/clang-cl", "/c", "/w/e.cpp"}},
+		{},
+	}
+
+	// Act
+	got := Drivers(cmds, exec.LookPath)
+
+	// Assert
+	if len(got) != 2 || got[0] != "/opt/arm/bin/arm-none-eabi-gcc" || filepath.Base(got[1]) != "sh" {
+		t.Fatalf("drivers %q", got)
+	}
+}
+
+func TestDrivers_LooksUpEachNameOnce(t *testing.T) {
+	// Arrange: as an Unreal solution's database, each command naming
+	// clang-cl without a folder; and a name PATH does not have.
+	var cmds []model.Command
+	for i := 0; i < 1000; i++ {
+		cmds = append(cmds,
+			model.Command{Arguments: []string{"clang-cl", "/c", "/w/a.cpp"}},
+			model.Command{Arguments: []string{"no-such-compiler-here", "-c", "/w/b.c"}})
+	}
+	calls := map[string]int{}
+	look := func(name string) (string, error) { calls[name]++; return exec.LookPath(name) }
+
+	// Act
+	Drivers(cmds, look)
+
+	// Assert
+	if calls["clang-cl"] != 1 || calls["no-such-compiler-here"] != 1 {
+		t.Fatalf("lookups %v, want one a name", calls)
+	}
+}
+
+func TestWriteDrivers_ReadBackAndLeftAloneWhenUnchanged(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	drivers := []string{"/opt/arm/bin/arm-none-eabi-gcc", "/usr/bin/g++"}
+
+	// Act
+	first, err1 := WriteDrivers(dir, drivers)
+	second, err2 := WriteDrivers(dir, drivers)
+	none, err3 := WriteDrivers(t.TempDir(), nil)
+	back := ReadDrivers(dir)
+
+	// Assert
+	if err1 != nil || err2 != nil || err3 != nil {
+		t.Fatal(err1, err2, err3)
+	}
+	if !first || second || !none {
+		t.Fatalf("changed: first %v, second %v, none %v", first, second, none)
+	}
+	if !reflect.DeepEqual(back, drivers) {
+		t.Fatalf("read back %q", back)
+	}
+	if ReadDrivers(t.TempDir()) != nil {
+		t.Fatal("drivers without a file")
 	}
 }

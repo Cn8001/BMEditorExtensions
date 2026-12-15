@@ -106,60 +106,15 @@ func database(data, root string, s settings.Settings) bool {
 }
 
 // drivers are the compilers of the database, for --query-driver: clangd
-// asks them for their own include folders (a cross gcc's, MinGW's).
+// asks them for their own include folders (a cross gcc's, MinGW's). The
+// backend writes them beside the database (compdb.DriversName), so clangd's
+// start, which the editor waits only seconds for, never reads the database
+// itself: Unreal's engine has tens of thousands of commands. A database an
+// older version wrote has none until the backend writes it again, and the
+// restart that follows gives them to clangd.
 func drivers(dir string) []string {
-	path := filepath.Join(dir, compdb.Name)
-	// clangd starts after this, and the editor waits only seconds for it:
-	// a database too big to read at once (one an older version wrote with
-	// Unreal's engine in it, of gigabytes) is left to clangd, until the
-	// backend writes it again.
-	if info, err := os.Stat(path); err != nil || info.Size() > maxDriversRead {
-		return nil
-	}
-	cmds, err := compdb.Read(path)
-	if err != nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	// Each name is looked up once, a miss too: an Unreal solution's database
-	// names clang-cl in each of its tens of thousands of commands, and on
-	// Windows a lookup tries every folder of PATH with every PATHEXT, which
-	// held clangd's start for minutes, past the editor's wait.
-	found := map[string]string{}
-	var out []string
-	for _, c := range cmds {
-		if len(c.Arguments) == 0 {
-			continue
-		}
-		bin := c.Arguments[0]
-		if !filepath.IsAbs(bin) {
-			p, ok := found[bin]
-			if !ok {
-				p, _ = lookPath(bin) // "" when it is not found
-				found[bin] = p
-			}
-			if p == "" {
-				continue
-			}
-			bin = p
-		}
-		if base := strings.ToLower(filepath.Base(bin)); strings.HasPrefix(base, "clang-cl") || strings.HasPrefix(base, "cl.") || base == "cl" {
-			continue // clangd knows MSVC's folders without asking
-		}
-		if !seen[bin] {
-			seen[bin] = true
-			out = append(out, filepath.ToSlash(bin))
-		}
-	}
-	return out
+	return compdb.ReadDrivers(dir)
 }
-
-// lookPath finds a database's compiler named without a folder; a test
-// counts its calls.
-var lookPath = exec.LookPath
-
-// maxDriversRead is the biggest database drivers reads.
-const maxDriversRead = 32 << 20
 
 // Args are clangd's arguments: the settings', and the user's own clangd
 // arguments, which replace one of these they name again (clangd refuses a

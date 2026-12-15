@@ -252,22 +252,3 @@ func SplitCommand(s string) []string {
 	flush()
 	return out
 }
-
-// Compilers are the distinct compilers the commands run, by absolute path:
-// clangd's --query-driver lets it ask them for their system headers.
-func Compilers(cmds []model.Command) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, c := range cmds {
-		if len(c.Arguments) == 0 {
-			continue
-		}
-		bin := c.Arguments[0]
-		if !filepath.IsAbs(bin) || seen[bin] {
-			continue
-		}
-		seen[bin] = true
-		out = append(out, bin)
-	}
-	return out
-}

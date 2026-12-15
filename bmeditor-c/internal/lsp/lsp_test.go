@@ -3,7 +3,6 @@ package lsp
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -45,59 +44,6 @@ func TestArgs_TheUsersOwnReplaceTheSameFlag(t *testing.T) {
 	}
 }
 
-func TestDrivers_AbsoluteAndOnce(t *testing.T) {
-	// Arrange
-	if runtime.GOOS == "windows" {
-		t.Skip("the paths are Unix ones")
-	}
-	dir := t.TempDir()
-	cmds := []model.Command{
-		{Directory: "/w", File: "/w/a.c", Arguments: []string{"/opt/arm/bin/arm-none-eabi-gcc", "-c", "/w/a.c"}},
-		{Directory: "/w", File: "/w/b.c", Arguments: []string{"/opt/arm/bin/arm-none-eabi-gcc", "-c", "/w/b.c"}},
-		{Directory: "/w", File: "/w/c.c", Arguments: []string{"sh", "-c", "/w/c.c"}},
-		{Directory: "/w", File: "/w/d.c", Arguments: []string{"no-such-compiler-here", "-c", "/w/d.c"}},
-		{Directory: "/w", File: "/w/e.cpp", Arguments: []string{"/x/clang-cl", "/c", "/w/e.cpp"}},
-	}
-	if _, err := compdb.Write(dir, cmds); err != nil {
-		t.Fatal(err)
-	}
-
-	// Act
-	got := drivers(dir)
-
-	// Assert
-	if len(got) != 2 || got[0] != "/opt/arm/bin/arm-none-eabi-gcc" || filepath.Base(got[1]) != "sh" {
-		t.Fatalf("drivers %q", got)
-	}
-}
-
-func TestDrivers_LooksUpEachNameOnce(t *testing.T) {
-	// Arrange: as an Unreal solution's database, each command naming
-	// clang-cl without a folder; and a name PATH does not have.
-	dir := t.TempDir()
-	var cmds []model.Command
-	for i := 0; i < 1000; i++ {
-		cmds = append(cmds,
-			model.Command{Directory: "/w", File: "/w/a.cpp", Arguments: []string{"clang-cl", "/c", "/w/a.cpp"}},
-			model.Command{Directory: "/w", File: "/w/b.c", Arguments: []string{"no-such-compiler-here", "-c", "/w/b.c"}})
-	}
-	if _, err := compdb.Write(dir, cmds); err != nil {
-		t.Fatal(err)
-	}
-	calls := map[string]int{}
-	real := lookPath
-	lookPath = func(name string) (string, error) { calls[name]++; return real(name) }
-	t.Cleanup(func() { lookPath = real })
-
-	// Act
-	drivers(dir)
-
-	// Assert
-	if calls["clang-cl"] != 1 || calls["no-such-compiler-here"] != 1 {
-		t.Fatalf("lookups %v, want one a name", calls)
-	}
-}
-
 func TestRootOf_TheEditorsFolder(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
@@ -111,23 +57,43 @@ func TestRootOf_TheEditorsFolder(t *testing.T) {
 	}
 }
 
-func TestDrivers_LeavesAHugeDatabaseToClangd(t *testing.T) {
-	// Arrange: as big as one an older version wrote for Unreal's engine.
+func TestDrivers_TheFileBesideTheDatabaseNotTheDatabase(t *testing.T) {
+	// Arrange: a database as big as Unreal's, which is not read, and the
+	// compilers the backend wrote beside it.
 	dir := t.TempDir()
 	f, err := os.Create(filepath.Join(dir, compdb.Name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.WriteString(`[{"directory":"/w","file":"/w/a.c","arguments":["/usr/bin/gcc","-c","/w/a.c"]}`)
-	f.Truncate(maxDriversRead + 1)
+	f.Truncate(256 << 20)
 	f.Close()
+	if _, err := compdb.WriteDrivers(dir, []string{"/opt/arm/bin/arm-none-eabi-gcc"}); err != nil {
+		t.Fatal(err)
+	}
 
 	// Act
 	start := time.Now()
 	got := drivers(dir)
 
 	// Assert
-	if got != nil || time.Since(start) > time.Second {
-		t.Fatalf("drivers read it: %q in %v", got, time.Since(start))
+	if !slices.Equal(got, []string{"/opt/arm/bin/arm-none-eabi-gcc"}) || time.Since(start) > time.Second {
+		t.Fatalf("drivers %q in %v", got, time.Since(start))
+	}
+}
+
+func TestDrivers_NoneForADatabaseAnOlderVersionWrote(t *testing.T) {
+	// Arrange: a database without the compilers beside it.
+	dir := t.TempDir()
+	if _, err := compdb.Write(dir, []model.Command{{Directory: "/w", File: "/w/a.c", Arguments: []string{"/usr/bin/gcc", "-c", "/w/a.c"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got := drivers(dir)
+
+	// Assert
+	if got != nil {
+		t.Fatalf("drivers %q", got)
 	}
 }

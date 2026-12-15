@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 
 	"bmeditor-c/internal/cmake"
 	"bmeditor-c/internal/compdb"
@@ -42,13 +43,21 @@ func Open(ctx context.Context, root string, s settings.Settings) (*model.Workspa
 }
 
 // Regenerate writes the workspace's compilation database to the folder
-// clangd reads it from (settings.Folder), and says whether it changed.
+// clangd reads it from (settings.Folder), with its compilers beside it
+// (compdb.DriversName), and says whether either changed: clangd takes new
+// compilers only when it starts again.
 func Regenerate(ctx context.Context, p provider.Provider, ws *model.Workspace, s settings.Settings, data string) (string, bool, error) {
 	cmds, err := p.Commands(ctx, ws, provider.Options{Settings: s})
 	if err != nil {
 		return "", false, err
 	}
 	dir := settings.Folder(data, ws.Root)
+	// The compilers first: Write factors long commands into response files.
+	drivers := compdb.Drivers(cmds, exec.LookPath)
 	changed, err := compdb.Write(dir, cmds)
-	return dir, changed, err
+	if err != nil {
+		return dir, changed, err
+	}
+	again, err := compdb.WriteDrivers(dir, drivers)
+	return dir, changed || again, err
 }
