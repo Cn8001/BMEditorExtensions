@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5
+
+- clangd reads its compilers (for `--query-driver`) from a small
+  `drivers.json` the backend writes beside the compilation database, where
+  it read the whole database before starting. A database of any size, such
+  as Unreal's, no longer holds clangd's start, and a cross compiler's
+  project bigger than 32 MB gets its system headers too
+
 ## 0.2.4
 
 - clangd starts at once on a Visual Studio solution with tens of thousands
