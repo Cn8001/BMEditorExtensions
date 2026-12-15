@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4
+
+- clangd starts at once on a Visual Studio solution with tens of thousands
+  of files, such as Unreal's `UE5.sln`, where on Windows the editor gave up
+  with "request timed out" before it had started: the compiler a database
+  names without a folder (`clang-cl`) is looked up on PATH once, where it
+  was looked up again for each of its commands.
+
 ## 0.2.3
 
 - Run and Debug work again in a folder read from its `compile_commands.json`
