@@ -149,6 +149,21 @@ func ReadSolution(path string) (*Solution, error) {
 	return s, nil
 }
 
+// Within is the entry's solution folders and name, Engine\UE5.
+func (s *Solution) Within(e *Entry) string {
+	byGUID := map[string]*Entry{}
+	for _, x := range s.Entries {
+		byGUID[x.GUID] = x
+	}
+	path := e.Name
+	seen := map[*Entry]bool{e: true}
+	for p := byGUID[e.Parent]; p != nil && !seen[p]; p = byGUID[p.Parent] {
+		seen[p] = true
+		path = p.Name + `\` + path
+	}
+	return path
+}
+
 // Top are the entries not in a solution folder, folders first, by name.
 func (s *Solution) Top() []*Entry {
 	var out []*Entry

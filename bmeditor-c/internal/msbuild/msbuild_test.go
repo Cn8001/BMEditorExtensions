@@ -239,3 +239,32 @@ func TestDetect(t *testing.T) {
 		t.Fatal("detect")
 	}
 }
+
+func TestSolutionTarget_NamesAProjectInAFolderByItsPath(t *testing.T) {
+	// Arrange
+	s, err := ReadSolution(filepath.Join(fixture(t), "Game.sln"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	within := map[string]string{}
+	for _, e := range s.Projects() {
+		within[strings.ToLower(e.Name)] = s.Within(e)
+	}
+
+	// Act
+	build := solutionTarget(within, "Core", "Build")
+	rebuild := solutionTarget(within, "core", "Rebuild")
+	top := solutionTarget(within, "Game", "Clean")
+	unknown := solutionTarget(within, "My.App", "Build")
+
+	// Assert
+	if build != `Libs\Core` || rebuild != `Libs\Core:Rebuild` {
+		t.Fatalf("Core builds as %q and rebuilds as %q, not in its folder Libs", build, rebuild)
+	}
+	if top != "Game:Clean" {
+		t.Fatalf("Game, in no folder, cleans as %q", top)
+	}
+	if unknown != "My_App" {
+		t.Fatalf("a name outside the solution builds as %q", unknown)
+	}
+}

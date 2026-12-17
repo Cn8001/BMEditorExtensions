@@ -37,6 +37,10 @@ func (Provider) Detect(root string) int {
 type loaded struct {
 	solution string // the .sln, or the lone .vcxproj
 	projects []*Project
+	// within maps a project's name, lower case, to its solution folders
+	// and name, Engine\UE5: MSBuild names a solution's target for a
+	// project in a folder by that path.
+	within map[string]string
 
 	mu       sync.Mutex
 	deferred map[string]*deferred // by lower-case path: Unreal's engine
@@ -57,6 +61,10 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 			return nil, err
 		}
 		sln = s
+		cache.within = map[string]string{}
+		for _, e := range sln.Projects() {
+			cache.within[strings.ToLower(e.Name)] = sln.Within(e)
+		}
 	} else {
 		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 		sln = &Solution{Path: path, Name: name, Entries: []*Entry{{Name: name, Path: path, GUID: "PROJECT", Type: VCType, Configs: map[string]ProjectConfig{}}}}
@@ -123,6 +131,22 @@ func pick(root, setting string) string {
 		return projects[0]
 	}
 	return ""
+}
+
+// solutionTarget is a solution's MSBuild target for one project: its
+// solution folders and name, Engine\UE5, dots and spaces as underscores,
+// then the verb unless it is Build. A project in a folder named alone is
+// no target of the solution, and MSBuild asks every project for it.
+func solutionTarget(within map[string]string, project, verb string) string {
+	name := project
+	if w, ok := within[strings.ToLower(project)]; ok && w != "" {
+		name = w
+	}
+	name = strings.NewReplacer(".", "_", " ", "_").Replace(name)
+	if verb == "Build" {
+		return name
+	}
+	return name + ":" + verb
 }
 
 func target(p *Project) *model.Target {
@@ -291,14 +315,7 @@ func (Provider) Build(ws *model.Workspace, o provider.Options, verb, target stri
 		return model.Exec{}, fmt.Errorf("%w: %s", provider.ErrUnsupported, verb)
 	}
 	if target != "" && strings.EqualFold(filepath.Ext(cache.solution), ".sln") {
-		// A solution's target for one project is its name, dots as
-		// underscores, then the verb.
-		name := strings.NewReplacer(".", "_", " ", "_").Replace(target)
-		if t == "Build" {
-			t = name
-		} else {
-			t = name + ":" + t
-		}
+		t = solutionTarget(cache.within, target, t)
 	}
 	args := []string{cache.solution, "/t:" + t, "/p:Configuration=" + ws.Active.Name, "/m", "/nologo", "/v:minimal"}
 	if ws.Active.Platform != "" {
