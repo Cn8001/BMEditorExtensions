@@ -15,6 +15,11 @@
   time, and GDB failed any request for more than there were ("list index out
   of range"), so the Variables view stayed empty. The request is now cut at
   the last variable.
+- Build, Run and Debug (F5, F10) of a Visual Studio solution's project that
+  sits in a solution folder, such as Unreal's `Engine\UE5`, build that
+  project again. MSBuild names such a project's target by its folders,
+  `Engine\UE5`; the extension asked for `UE5`, which no project has, so the
+  build failed and the debugger never started.
 
 ## 0.2.5
 
