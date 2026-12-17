@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- GDB no longer hangs when a program stops before a `std::vector` (or any
+  container) is constructed, where it grew until memory ran out: GDB read
+  every element of each variable to count them, and the garbage length of
+  an unconstructed vector is in the trillions. The elements are read when
+  the editor opens a variable, as many as it asks for, or GDB's own
+  `print elements` (200) when it names no range. A real vector of millions
+  shows at once too. The debugger runs as `c-host gdb`, which starts
+  `gdb -i dap` with this loaded from the extension's data folder; it uses
+  the Python inside GDB, as `gdb -i dap` itself does.
+
 ## 0.2.5
 
 - clangd reads its compilers (for `--query-driver`) from a small

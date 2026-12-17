@@ -1,7 +1,7 @@
 {
   "name": "c",
   "displayName": "C/C++",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "C and C++ for BMEditor: clangd IntelliSense, a Solution Explorer for .sln and .vcxproj solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.10" },
@@ -106,7 +106,7 @@
       "id": "gdb",
       "label": "GDB",
       "languages": ["c", "cpp", "c-header", "cpp-header"],
-      "command": ["gdb", "-i", "dap"],
+      "command": ["./bin/c-host", "gdb"],
       "transport": "stdio",
       "install": "Install GDB 14 or newer and make it available on PATH.",
       "prepare": ["gcc", "-g", "-O0", "-o", "${fileDirname}/${fileBasenameNoExtension}", "${file}"],

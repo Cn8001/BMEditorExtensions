@@ -1,6 +1,7 @@
 // Command c-host is the C/C++ extension's backend. The editor starts it as
 // the backend, and the frontend calls its methods with api.call; with the
-// argument lsp it is the language server of C and C++ instead.
+// argument lsp it is the language server of C and C++ instead, and with gdb
+// the GDB debug adapter (internal/gdbdap).
 //
 // The backend opens the folder with the project system that fits it
 // (internal/providers): the Solution Explorer's tree, the configurations,
@@ -20,6 +21,7 @@ import (
 
 	"bmeditor-c/bmext/host"
 	"bmeditor-c/internal/build"
+	"bmeditor-c/internal/gdbdap"
 	"bmeditor-c/internal/loose"
 	"bmeditor-c/internal/lsp"
 	"bmeditor-c/internal/model"
@@ -33,6 +35,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "lsp" {
 		if err := lsp.Run(); err != nil {
 			fmt.Fprintln(os.Stderr, "c-host lsp:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "gdb" {
+		if err := gdbdap.Run(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "c-host gdb:", err)
 			os.Exit(1)
 		}
 		return
