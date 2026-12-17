@@ -9,10 +9,12 @@
 - A class comes before its constructors in the list: in an expression
   clangd offers `FString` and each of its constructors, and could rank a
   constructor first.
-- Macros say macro in the list. With an editor that keeps a macro's
-  parameters, picking `UE_LOG` inserts `UE_LOG(CategoryName, Verbosity,
-  Format)` with Tab from one to the next, as clangd shows no signature for
-  a macro.
+- Macros say macro in the list.
+- A name nearly typed out comes first. clangd put
+  `UE_LOG_EXPAND_IS_FATAL_SetColor` above `UE_LOG` for `UE_LO`, and twelve
+  `TEXTURE..._API` macros above `TEXT`; its score is now weighed by how
+  much of a name is typed, from the second letter on. A variable of the
+  function stays on top.
 
 ## 0.2.6
 
