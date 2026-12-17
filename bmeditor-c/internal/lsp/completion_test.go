@@ -45,6 +45,53 @@ func TestTidyCompletion_TheProjectsNamesBeforeTheSystems(t *testing.T) {
 	}
 }
 
+func TestTidyCompletion_ATypeBeforeItsConstructors(t *testing.T) {
+	// Arrange: in an expression clangd ranks FString's constructors above
+	// the class.
+	body := []byte(`{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[
+		{"label":"FString(const TCHAR *Str)","filterText":"FString","kind":4,"sortText":"3f000000FString"},
+		{"label":"FString()","filterText":"FString","kind":4,"sortText":"3f100000FString"},
+		{"label":"FStringView","kind":7,"sortText":"3f800000FStringView"},
+		{"label":"FString","kind":7,"sortText":"40000000FString"},
+		{"label":"FVector(double)","filterText":"FVector","kind":4,"sortText":"3f000000FVector"}]}}`)
+
+	// Act
+	got := sortedLabels(t, tidyCompletion(body))
+
+	// Assert: FVector has no class in the list, so its constructor keeps
+	// its place.
+	if want := "FVector(double) FStringView FString FString(const TCHAR *Str) FString()"; got != want {
+		t.Fatalf("by sortText:\n got %s\nwant %s", got, want)
+	}
+}
+
+func sortedLabels(t *testing.T, body []byte) string {
+	t.Helper()
+	var m struct {
+		Result struct {
+			Items []struct {
+				Label    string `json:"label"`
+				SortText string `json:"sortText"`
+			} `json:"items"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &m); err != nil {
+		t.Fatal(err)
+	}
+	items := m.Result.Items
+	slices.SortStableFunc(items, func(a, b struct {
+		Label    string `json:"label"`
+		SortText string `json:"sortText"`
+	}) int {
+		return strings.Compare(a.SortText, b.SortText)
+	})
+	var order []string
+	for _, it := range items {
+		order = append(order, it.Label)
+	}
+	return strings.Join(order, " ")
+}
+
 func TestInLiteral(t *testing.T) {
 	cases := []struct {
 		line string

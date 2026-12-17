@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 )
 
 const (
-	kindFile   = 17
-	kindFolder = 19
+	kindConstructor = 4
+	kindClass       = 7
+	kindFile        = 17
+	kindFolder      = 19
+	kindStruct      = 22
 )
 
 // headerExts are the names an #include usually takes.
@@ -44,6 +48,7 @@ func tidyCompletion(body []byte) []byte {
 		items, _ = r["items"].([]any)
 	}
 	changed := false
+	types := map[string]string{} // a type's sortText, by name
 	for _, it := range items {
 		item, ok := it.(map[string]any)
 		if !ok {
@@ -56,6 +61,9 @@ func tidyCompletion(body []byte) []byte {
 			}
 			item["sortText"] = group + sort
 			changed = true
+			if isKind(item["kind"], kindClass, kindStruct) {
+				types[nameOf(item)] = group + sort
+			}
 		}
 		if !isFile(item["kind"]) {
 			continue
@@ -78,6 +86,20 @@ func tidyCompletion(body []byte) []byte {
 			setDetail(item, "file")
 		}
 		changed = true
+	}
+	// In an expression clangd offers a class and each of its constructors,
+	// all named FString, and its ranking may put a constructor first: Enter
+	// on FString then typed FString(). The type comes first, its
+	// constructors right after it.
+	for _, it := range items {
+		item, ok := it.(map[string]any)
+		if !ok || !isKind(item["kind"], kindConstructor) {
+			continue
+		}
+		if sort, ok := types[nameOf(item)]; ok {
+			own, _ := item["sortText"].(string)
+			item["sortText"] = sort + "~" + own // clangd's order among them
+		}
 	}
 	if !changed {
 		return body
@@ -104,12 +126,27 @@ func fromSystem(item map[string]any) bool {
 }
 
 func isFile(kind any) bool {
+	return isKind(kind, kindFile, kindFolder)
+}
+
+func isKind(kind any, kinds ...int64) bool {
 	n, ok := kind.(json.Number)
 	if !ok {
 		return false
 	}
 	k, err := n.Int64()
-	return err == nil && (k == kindFile || k == kindFolder)
+	return err == nil && slices.Contains(kinds, k)
+}
+
+// nameOf is the name an item completes: its filterText, which clangd gives
+// without the parameters its label has.
+func nameOf(item map[string]any) string {
+	if f, _ := item["filterText"].(string); f != "" {
+		return f
+	}
+	label, _ := item["label"].(string)
+	name, _, _ := strings.Cut(label, "(")
+	return strings.TrimSpace(name)
 }
 
 // inLiteral is whether the cursor, after line (the text of its line before
