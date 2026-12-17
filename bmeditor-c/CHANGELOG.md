@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6
 
 - GDB no longer hangs when a program stops before a `std::vector` (or any
   container) is constructed, where it grew until memory ran out: GDB read
