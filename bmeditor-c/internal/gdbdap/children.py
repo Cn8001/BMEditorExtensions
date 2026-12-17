@@ -7,6 +7,11 @@
 # are read when the editor asks for them, as many as it asks for (or GDB's own
 # "print elements" when it names no range), and no count is given, which DAP
 # allows. Printers that count cheaply (num_children) keep GDB's own code.
+#
+# GDB also fails a variables request whose range runs past the last child
+# ("list index out of range"), where DAP answers the children there are: the
+# editor asks a page of 100, and a scope of 4 locals showed none. A counted
+# range is cut at the count here, for scopes and registers too.
 
 import itertools
 
@@ -16,6 +21,21 @@ try:
     from gdb.dap import varref
 except ImportError:  # a GDB without the DAP server
     varref = None
+
+
+def _clamp(Base):
+    stock_fetch = Base.fetch_children
+
+    def fetch_children(self, start, count):
+        total = self.child_count()
+        if total is not None:
+            if not count or start + count > total:
+                count = total - start
+            if count <= 0:  # 0 is "all" to GDB, from start to past the end
+                return
+        yield from stock_fetch(self, start, count)
+
+    Base.fetch_children = fetch_children
 
 
 def _install(Ref):
@@ -56,6 +76,11 @@ def _install(Ref):
     Ref.child_count = child_count
     Ref.fetch_children = fetch_children
 
+
+if varref is not None and all(
+    hasattr(varref.BaseReference, n) for n in ("child_count", "fetch_children")
+):
+    _clamp(varref.BaseReference)  # before _install, which calls it
 
 _NEEDS = ("child_count", "fetch_children", "has_children", "_compute_name")
 if varref is not None and all(

@@ -129,6 +129,81 @@ func TestGDB_ShowsAndOpensAVectorOfMillionsAtOnce(t *testing.T) {
 	}
 }
 
+// Plain C locals, which the editor asks for a page of 100 at a time: GDB
+// fails a range past the last child, and the editor showed no variables.
+const locals = `struct P { int x, y; };
+int main(void) {
+    int a = 5;
+    struct P p = {1, 2};
+    int arr[3] = {7, 8, 9};
+    return a + p.x + arr[0]; // stop
+}
+`
+
+func TestGDB_AnswersAPageLongerThanTheChildren(t *testing.T) {
+	// Arrange
+	if toolchain.Debugger() != "gdb" {
+		t.Skip("gdb 14 or newer is not installed")
+	}
+	gcc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("gcc is not installed")
+	}
+	dir := t.TempDir()
+	src, program := filepath.Join(dir, "locals.c"), filepath.Join(dir, "locals")
+	if err := os.WriteFile(src, []byte(locals), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(gcc, "-g", "-O0", "-o", program, src).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	path, err := Write(filepath.Join(dir, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := startDAP(t, Args(path, []string{"-nx"}))
+	d.call("initialize", map[string]any{"adapterID": "gdb", "supportsVariablePaging": true})
+	d.send("launch", map[string]any{"program": program, "cwd": dir})
+	d.call("setBreakpoints", map[string]any{"source": map[string]any{"path": src}, "breakpoints": []any{map[string]any{"line": 6}}})
+	d.send("configurationDone", nil)
+	thread := int(d.event("stopped")["threadId"].(float64))
+	frames := d.call("stackTrace", map[string]any{"threadId": thread})["stackFrames"].([]any)
+	frame := frames[0].(map[string]any)["id"]
+	scope := 0
+	for _, s := range d.call("scopes", map[string]any{"frameId": frame})["scopes"].([]any) {
+		if s := s.(map[string]any); s["name"] == "Locals" {
+			scope = int(s["variablesReference"].(float64))
+		}
+	}
+	page := func(ref any) []any {
+		return d.call("variables", map[string]any{"variablesReference": ref, "start": 0, "count": 100})["variables"].([]any)
+	}
+
+	// Act
+	vars := page(scope)
+	byName := map[string]map[string]any{}
+	for _, v := range vars {
+		v := v.(map[string]any)
+		byName[v["name"].(string)] = v
+	}
+	if byName["p"] == nil || byName["arr"] == nil {
+		t.Fatalf("locals %v", vars)
+	}
+	p, arr := page(byName["p"]["variablesReference"]), page(byName["arr"]["variablesReference"])
+	past := d.call("variables", map[string]any{"variablesReference": byName["arr"]["variablesReference"], "start": 3, "count": 100})["variables"].([]any)
+
+	// Assert
+	if len(vars) != 3 || byName["a"]["value"] != "5" {
+		t.Errorf("locals %v", vars)
+	}
+	if len(p) != 2 || len(arr) != 3 || arr[2].(map[string]any)["value"] != "9" {
+		t.Errorf("p %v, arr %v", p, arr)
+	}
+	if len(past) != 0 {
+		t.Errorf("arr from its end %v", past)
+	}
+}
+
 // dap is gdb -i dap with a deadline on every answer: a request that hangs
 // fails the test where it would hold it.
 type dap struct {

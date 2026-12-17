@@ -11,6 +11,10 @@
   shows at once too. The debugger runs as `c-host gdb`, which starts
   `gdb -i dap` with this loaded from the extension's data folder; it uses
   the Python inside GDB, as `gdb -i dap` itself does.
+- The debugger shows the variables again. The editor asks for them 100 at a
+  time, and GDB failed any request for more than there were ("list index out
+  of range"), so the Variables view stayed empty. The request is now cut at
+  the last variable.
 
 ## 0.2.5
 
