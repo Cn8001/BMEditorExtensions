@@ -89,9 +89,10 @@ func TestGDB_ShowsAndOpensAVectorOfMillionsAtOnce(t *testing.T) {
 	// -nx: the user's own gdbinit stays out, so "print elements" is 200.
 	d := startDAP(t, Args(path, []string{"-nx"}))
 	d.call("initialize", map[string]any{"adapterID": "gdb", "supportsVariablePaging": true})
-	d.send("launch", map[string]any{"program": program, "cwd": dir})
+	// The breakpoint before the launch: GDB runs the program at launch.
 	d.call("setBreakpoints", map[string]any{"source": map[string]any{"path": src}, "breakpoints": []any{map[string]any{"line": 5}}})
-	d.send("configurationDone", nil)
+	d.send("launch", map[string]any{"program": program, "cwd": dir})
+	d.send("configurationDone", map[string]any{})
 	thread := int(d.event("stopped")["threadId"].(float64))
 	frames := d.call("stackTrace", map[string]any{"threadId": thread})["stackFrames"].([]any)
 	frame := frames[0].(map[string]any)["id"]
@@ -163,9 +164,10 @@ func TestGDB_AnswersAPageLongerThanTheChildren(t *testing.T) {
 	}
 	d := startDAP(t, Args(path, []string{"-nx"}))
 	d.call("initialize", map[string]any{"adapterID": "gdb", "supportsVariablePaging": true})
-	d.send("launch", map[string]any{"program": program, "cwd": dir})
+	// The breakpoint before the launch: GDB runs the program at launch.
 	d.call("setBreakpoints", map[string]any{"source": map[string]any{"path": src}, "breakpoints": []any{map[string]any{"line": 6}}})
-	d.send("configurationDone", nil)
+	d.send("launch", map[string]any{"program": program, "cwd": dir})
+	d.send("configurationDone", map[string]any{})
 	thread := int(d.event("stopped")["threadId"].(float64))
 	frames := d.call("stackTrace", map[string]any{"threadId": thread})["stackFrames"].([]any)
 	frame := frames[0].(map[string]any)["id"]
