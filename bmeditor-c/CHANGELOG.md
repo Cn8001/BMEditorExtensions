@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.7
+
+- Nothing is offered inside a string or a character literal. Before clangd
+  has read a file's includes it answers from the file's words, without the
+  code around them, so `"f` offered function names. An `#include`'s name is
+  still completed.
+- A class comes before its constructors in the list: in an expression
+  clangd offers `FString` and each of its constructors, and could rank a
+  constructor first.
+- Macros say macro in the list. With an editor that keeps a macro's
+  parameters, picking `UE_LOG` inserts `UE_LOG(CategoryName, Verbosity,
+  Format)` with Tab from one to the next, as clangd shows no signature for
+  a macro.
+
 ## 0.2.6
 
 - GDB no longer hangs when a program stops before a `std::vector` (or any
