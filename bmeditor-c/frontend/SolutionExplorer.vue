@@ -255,9 +255,11 @@ defineExpose({ entries, menu, open, rows: loaded })
         <option v-for="c in configurations" :key="label(c)" :value="label(c)">{{ label(c) }}</option>
       </select>
       <input v-model="filter" class="filter" placeholder="Search Solution Explorer" spellcheck="false" />
-      <button title="Track Active Item" :class="{ on: track }" @click="track = !track"><i class="codicon codicon-target" /></button>
-      <button title="Collapse All" @click="collapseAll"><i class="codicon codicon-collapse-all" /></button>
-      <button title="Refresh" @click="loadWorkspace(true)"><i class="codicon codicon-refresh" :class="{ 'codicon-modifier-spin': store.loading }" /></button>
+      <span class="tools">
+        <button title="Track Active Item" :class="{ on: track }" @click="track = !track"><i class="codicon codicon-target" /></button>
+        <button title="Collapse All" @click="collapseAll"><i class="codicon codicon-collapse-all" /></button>
+        <button title="Refresh" @click="loadWorkspace(true)"><i class="codicon codicon-refresh" :class="{ 'codicon-modifier-spin': store.loading }" /></button>
+      </span>
     </div>
 
     <div v-if="store.workspace?.state === 'unconfigured'" class="notice">
@@ -328,8 +330,17 @@ defineExpose({ entries, menu, open, rows: loaded })
 }
 .bmx-c-explorer .filter {
   flex: 1;
-  min-width: 90px;
+  min-width: 60px;
   margin-right: 4px;
+}
+/* The buttons keep together: in a narrow sidebar the search box shrinks
+   first, and only then do they go to the next line, as one row on the right,
+   rather than Refresh alone. */
+.bmx-c-explorer .tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
 }
 .bmx-c-explorer button {
   display: inline-flex;
@@ -346,7 +357,7 @@ defineExpose({ entries, menu, open, rows: loaded })
 .bmx-c-explorer button:disabled {
   opacity: 0.5;
 }
-.bmx-c-explorer .bar > button.on {
+.bmx-c-explorer .tools > button.on {
   background: var(--bg-active);
   color: var(--accent);
 }
