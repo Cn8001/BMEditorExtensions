@@ -40,10 +40,7 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // sent it.
 //
 // A macro has no detail either, and clangd gives it the kind of a function
-// (UE_LOG) or of text (PLATFORM_WINDOWS): it says macro. The editor keeps a
-// macro's parameters in what it inserts, UE_LOG(CategoryName, Verbosity,
-// Format, ...) with Tab from one to the next, where a function's become an
-// empty call: clangd shows no signature for a macro.
+// (UE_LOG) or of text (PLATFORM_WINDOWS): it says macro.
 //
 // word is the name typed so far. clangd's ranking puts long names it has
 // little reason for above the one meant: for UE_LO it put
