@@ -250,6 +250,10 @@ func (r *relay) fromEditor(body []byte) {
 		if m.Method == "shutdown" {
 			r.shutdown = true
 		}
+		if m.Method == "textDocument/completion" && r.docs.inLiteral(m.Params) {
+			r.answer(m.ID, map[string]any{"isIncomplete": false, "items": []any{}})
+			return
+		}
 		r.pending[key(m.ID)] = m.ID
 		if m.Method == "textDocument/completion" {
 			r.completing[key(m.ID)] = true

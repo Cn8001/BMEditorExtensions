@@ -112,6 +112,114 @@ func isFile(kind any) bool {
 	return err == nil && (k == kindFile || k == kindFolder)
 }
 
+// inLiteral is whether the cursor, after line (the text of its line before
+// it), is inside a string or character literal other than an #include's
+// name. clangd offers nothing there once it has parsed the file, but before
+// that (an Unreal file's includes take it minutes) it answers from the
+// file's words and its index, without the code around them, so "f in a
+// string offered function names. Literals and comments that began on an
+// earlier line are not seen: a raw string over lines, or a block comment.
+// R"(...)" is a raw string in C++ only (c is false for a .c file): in C, R
+// is a name and the quote opens an ordinary string.
+func inLiteral(line string, c bool) bool {
+	if d := strings.TrimLeft(line, " \t"); strings.HasPrefix(d, "#") {
+		d = strings.TrimLeft(d[1:], " \t")
+		for _, name := range []string{"include", "import", "embed"} {
+			if strings.HasPrefix(d, name) {
+				return false
+			}
+		}
+		if strings.Contains(d, "__has_include") || strings.Contains(d, "__has_embed") {
+			return false
+		}
+	}
+	word := func(c byte) bool { return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z' }
+	for i := 0; i < len(line); {
+		ch := line[i]
+		switch {
+		case ch == '/' && strings.HasPrefix(line[i:], "//"):
+			return false
+		case ch == '/' && strings.HasPrefix(line[i:], "/*"):
+			end := strings.Index(line[i+2:], "*/")
+			if end < 0 {
+				return false
+			}
+			i += 2 + end + 2
+		case ch >= '0' && ch <= '9' || ch == '.' && i+1 < len(line) && line[i+1] >= '0' && line[i+1] <= '9':
+			// A number, with its digit separators (1'000) and exponent signs.
+			for i++; i < len(line); i++ {
+				d := line[i]
+				if (d == '+' || d == '-') && strings.ContainsRune("eEpP", rune(line[i-1])) {
+					continue
+				}
+				if !word(d) && d != '.' && d != '\'' {
+					break
+				}
+			}
+		case word(ch):
+			start := i
+			for i < len(line) && word(line[i]) {
+				i++
+			}
+			if i < len(line) && line[i] == '"' && !c {
+				switch line[start:i] {
+				case "R", "LR", "uR", "UR", "u8R":
+					// R"delim( ... )delim"
+					open := strings.IndexByte(line[i+1:], '(')
+					if open < 0 {
+						return true
+					}
+					delim := line[i+1 : i+1+open]
+					end := strings.Index(line[i+2+open:], ")"+delim+`"`)
+					if end < 0 {
+						return true
+					}
+					i += 2 + open + end + len(delim) + 2
+				}
+			}
+		case ch == '"' || ch == '\'':
+			for i++; ; i++ {
+				if i >= len(line) {
+					return true
+				}
+				if line[i] == '\\' {
+					i++
+					continue
+				}
+				if line[i] == ch {
+					i++
+					break
+				}
+			}
+		default:
+			i++
+		}
+	}
+	return false
+}
+
+// inLiteral is whether a completion request's position is inside a
+// literal of a document the relay holds: the relay answers it itself, with
+// no items.
+func (d docs) inLiteral(params json.RawMessage) bool {
+	var p struct {
+		TextDocument struct {
+			URI string `json:"uri"`
+		} `json:"textDocument"`
+		Position position `json:"position"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return false
+	}
+	cur, ok := d[p.TextDocument.URI]
+	if !ok {
+		return false
+	}
+	at := offset(cur.Text, p.Position)
+	start := strings.LastIndexByte(cur.Text[:at], '\n') + 1
+	return inLiteral(cur.Text[start:at], cur.Language == "c")
+}
+
 func setDetail(item map[string]any, detail string) {
 	if d, _ := item["detail"].(string); d == "" {
 		item["detail"] = detail

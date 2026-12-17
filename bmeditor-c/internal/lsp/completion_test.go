@@ -44,3 +44,45 @@ func TestTidyCompletion_TheProjectsNamesBeforeTheSystems(t *testing.T) {
 		t.Fatalf("by sortText: %s", got)
 	}
 }
+
+func TestInLiteral(t *testing.T) {
+	cases := []struct {
+		line string
+		want bool
+	}{
+		{`  LogImpl("f`, true},
+		{`  UE_LOG(LogTemp, Warning, TEXT("Hello %s`, true},
+		{`  FString S = TEXT("a\"b`, true},
+		{`  char c = 'x`, true},
+		{`  auto s = u8"x`, true},
+		{`  auto r = R"(a "b`, true},
+		{`  auto r = R"x(a )" b`, true},
+		{`  auto r = R"(a)" + f`, false},
+		{`  Foo("a", "b") + ba`, false},
+		{`  int n = 1'000'000 + co`, false},
+		{`  double d = 1e-5 + co`, false},
+		{`  int x = 0x1'F + co`, false},
+		{`  char c = '\'' + co`, false},
+		{`  // a "comment`, false},
+		{`  /* "x */ fo`, false},
+		{`  /* "x`, false},
+		{`#include "Game/My`, false},
+		{`#  include <vec`, false},
+		{`#import "Foo`, false},
+		{`#if __has_include("foo`, false},
+		{`#error "oops`, true},
+		{`  FColor::`, false},
+		{``, false},
+	}
+	for _, c := range cases {
+		if got := inLiteral(c.line, false); got != c.want {
+			t.Errorf("inLiteral(%q) = %v, want %v", c.line, got, c.want)
+		}
+	}
+	// In C, R"( is R and a string: the string ends at its quote.
+	for line, want := range map[string]bool{`  f(R"(a)" + R"(b`: true, `  f(R"(a)" + co`: false, `  f(R"(a)b" + co`: false} {
+		if got := inLiteral(line, true); got != want {
+			t.Errorf("C: inLiteral(%q) = %v, want %v", line, got, want)
+		}
+	}
+}
