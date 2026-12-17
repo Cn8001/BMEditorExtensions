@@ -133,3 +133,33 @@ func TestInLiteral(t *testing.T) {
 		}
 	}
 }
+
+func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
+	// Arrange: clangd's UE_LOG, PLATFORM_WINDOWS and a function, in C or C++.
+	body := []byte(`{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[
+		{"label":"UE_LOG(CategoryName, Verbosity, Format, ...)","filterText":"UE_LOG","kind":3,"insertTextFormat":2,"sortText":"1"},
+		{"label":"PLATFORM_WINDOWS","kind":1,"sortText":"2"},
+		{"label":"LogImpl(const TCHAR *Fmt, ...)","filterText":"LogImpl","kind":3,"detail":"void","sortText":"3"}]}}`)
+
+	// Act
+	var m struct {
+		Result struct {
+			Items []struct {
+				Label  string `json:"label"`
+				Detail string `json:"detail"`
+			} `json:"items"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(tidyCompletion(body), &m); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	var got []string
+	for _, it := range m.Result.Items {
+		got = append(got, it.Detail)
+	}
+	if strings.Join(got, ",") != "macro,macro,void" {
+		t.Fatalf("details: %q", got)
+	}
+}

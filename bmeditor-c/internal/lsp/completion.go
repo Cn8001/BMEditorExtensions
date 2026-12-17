@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	kindText        = 1
+	kindFunction    = 3
 	kindConstructor = 4
 	kindClass       = 7
 	kindFile        = 17
@@ -33,6 +35,12 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // detail, so the list showed names without a type; a header now says
 // header and a folder says folder. What is inserted is left as clangd
 // sent it.
+//
+// A macro has no detail either, and clangd gives it the kind of a function
+// (UE_LOG) or of text (PLATFORM_WINDOWS): it says macro. The editor keeps a
+// macro's parameters in what it inserts, UE_LOG(CategoryName, Verbosity,
+// Format, ...) with Tab from one to the next, where a function's become an
+// empty call: clangd shows no signature for a macro.
 func tidyCompletion(body []byte) []byte {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -64,6 +72,11 @@ func tidyCompletion(body []byte) []byte {
 			if isKind(item["kind"], kindClass, kindStruct) {
 				types[nameOf(item)] = group + sort
 			}
+		}
+		if d, _ := item["detail"].(string); d == "" && isKind(item["kind"], kindText, kindFunction) {
+			// A macro: clangd gives every function its return type.
+			item["detail"] = "macro"
+			changed = true
 		}
 		if !isFile(item["kind"]) {
 			continue
