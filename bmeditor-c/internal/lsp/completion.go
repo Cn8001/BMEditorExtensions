@@ -3,8 +3,11 @@ package lsp
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"math"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -41,7 +44,15 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // macro's parameters in what it inserts, UE_LOG(CategoryName, Verbosity,
 // Format, ...) with Tab from one to the next, where a function's become an
 // empty call: clangd shows no signature for a macro.
-func tidyCompletion(body []byte) []byte {
+//
+// word is the name typed so far. clangd's ranking puts long names it has
+// little reason for above the one meant: for UE_LO it put
+// UE_LOG_EXPAND_IS_FATAL_SetColor above UE_LOG, and for TEX twelve
+// TEXTURE..._API macros above TEXT. Its score is weighed by how much of a
+// name the word already is (see relevance), so a name nearly typed out comes
+// first, and a variable of the function, which clangd scores far higher,
+// stays on top.
+func tidyCompletion(body []byte, word string) []byte {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var m map[string]any
@@ -67,6 +78,7 @@ func tidyCompletion(body []byte) []byte {
 			if fromSystem(item) {
 				group = "1"
 			}
+			sort = relevance(sort, nameOf(item), word)
 			item["sortText"] = group + sort
 			changed = true
 			if isKind(item["kind"], kindClass, kindStruct) {
@@ -122,6 +134,46 @@ func tidyCompletion(body []byte) []byte {
 		return body
 	}
 	return out
+}
+
+// relevance weighs clangd's score, which heads its sortText (the negated
+// score as 8 hex digits, ordered as the float), by the square root of how
+// much of name word is: 1 for the whole name. Without a word (after a dot or
+// ::) clangd's order stays, and for one letter too: for c it would put cos
+// above char and class.
+func relevance(sort, name, word string) string {
+	if len(word) < 2 || name == "" || len(sort) < 8 {
+		return sort
+	}
+	enc, err := strconv.ParseUint(sort[:8], 16, 32)
+	if err != nil {
+		return sort
+	}
+	score := -decodeScore(uint32(enc))
+	if !(score > 0) {
+		return sort
+	}
+	covered := min(1, float64(len(word))/float64(len(name)))
+	return fmt.Sprintf("%08x", encodeScore(-float32(float64(score)*math.Sqrt(covered)))) + sort[8:]
+}
+
+// encodeScore is clangd's encodeFloat: a float as an integer of the same
+// order, negative floats below positive ones.
+func encodeScore(f float32) uint32 {
+	const top = 1 << 31
+	u := math.Float32bits(f)
+	if u&top != 0 {
+		return -u
+	}
+	return u + top
+}
+
+func decodeScore(e uint32) float32 {
+	const top = 1 << 31
+	if e >= top {
+		return math.Float32frombits(e - top)
+	}
+	return math.Float32frombits(-e)
 }
 
 // fromSystem is whether clangd says an item comes from a header included
@@ -248,10 +300,9 @@ func inLiteral(line string, c bool) bool {
 	return false
 }
 
-// inLiteral is whether a completion request's position is inside a
-// literal of a document the relay holds: the relay answers it itself, with
-// no items.
-func (d docs) inLiteral(params json.RawMessage) bool {
+// lineBefore is the text before a completion request's position on its line,
+// and whether the document is C (not C++), for a document the relay holds.
+func (d docs) lineBefore(params json.RawMessage) (string, bool) {
 	var p struct {
 		TextDocument struct {
 			URI string `json:"uri"`
@@ -259,15 +310,29 @@ func (d docs) inLiteral(params json.RawMessage) bool {
 		Position position `json:"position"`
 	}
 	if json.Unmarshal(params, &p) != nil {
-		return false
+		return "", false
 	}
 	cur, ok := d[p.TextDocument.URI]
 	if !ok {
-		return false
+		return "", false
 	}
 	at := offset(cur.Text, p.Position)
 	start := strings.LastIndexByte(cur.Text[:at], '\n') + 1
-	return inLiteral(cur.Text[start:at], cur.Language == "c")
+	return cur.Text[start:at], cur.Language == "c"
+}
+
+// typedWord is the name being typed at the end of line: what the list is
+// filtered by.
+func typedWord(line string) string {
+	i := len(line)
+	for i > 0 && isWordByte(line[i-1]) {
+		i--
+	}
+	return line[i:]
+}
+
+func isWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z' || c >= 0x80
 }
 
 func setDetail(item map[string]any, detail string) {

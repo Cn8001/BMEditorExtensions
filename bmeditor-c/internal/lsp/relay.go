@@ -84,7 +84,7 @@ type relay struct {
 	inited       []byte // the editor's initialized notification
 	docs         docs
 	pending      map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
-	completing   map[string]bool            // which of them are completions
+	completing   map[string]string          // which of them are completions: the word typed at each
 	refreshes    bool                       // the editor asks for semantic tokens again when told to
 	refreshed    int                        // refresh requests sent
 	asks         map[string]bool            // clangd's requests the editor owes an answer
@@ -108,7 +108,7 @@ func key(id json.RawMessage) string { return string(id) }
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
-	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]bool{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]string{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
 	r.refreshes = refreshes(first)
 	r.gen = 1
@@ -250,13 +250,18 @@ func (r *relay) fromEditor(body []byte) {
 		if m.Method == "shutdown" {
 			r.shutdown = true
 		}
-		if m.Method == "textDocument/completion" && r.docs.inLiteral(m.Params) {
-			r.answer(m.ID, map[string]any{"isIncomplete": false, "items": []any{}})
-			return
+		var line string
+		if m.Method == "textDocument/completion" {
+			var c bool
+			line, c = r.docs.lineBefore(m.Params)
+			if inLiteral(line, c) {
+				r.answer(m.ID, map[string]any{"isIncomplete": false, "items": []any{}})
+				return
+			}
 		}
 		r.pending[key(m.ID)] = m.ID
 		if m.Method == "textDocument/completion" {
-			r.completing[key(m.ID)] = true
+			r.completing[key(m.ID)] = typedWord(line)
 		}
 	default: // a notification
 		if m.Method == "textDocument/didClose" {
@@ -308,9 +313,9 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 			return
 		}
 		delete(r.pending, key(m.ID))
-		if r.completing[key(m.ID)] {
+		if word, ok := r.completing[key(m.ID)]; ok {
 			delete(r.completing, key(m.ID))
-			body = tidyCompletion(body)
+			body = tidyCompletion(body, word)
 		}
 	case m.ID != nil:
 		r.asks[key(m.ID)] = true
@@ -488,7 +493,7 @@ func (r *relay) restart() {
 	for _, id := range r.pending {
 		r.fail(id, contentModified, "clangd restarted")
 	}
-	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]bool{}, map[string]bool{}, nil
+	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]string{}, map[string]bool{}, nil
 	r.endParses() // the new clangd says again what it parses
 	for _, d := range r.docs {
 		d.parsed = false // the new clangd parses them again
@@ -569,7 +574,7 @@ func (r *relay) die(why string) {
 	for _, id := range r.pending {
 		r.fail(id, requestFailed, why)
 	}
-	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]bool{}, nil
+	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]string{}, nil
 	r.endParses()
 	show, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "window/showMessage", "params": map[string]any{"type": 1, "message": why}})
 	_ = r.out.Write(show)

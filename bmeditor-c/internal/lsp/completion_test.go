@@ -24,7 +24,7 @@ func TestTidyCompletion_TheProjectsNamesBeforeTheSystems(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, ""), &m); err != nil {
 		t.Fatal(err)
 	}
 	items := m.Result.Items
@@ -56,7 +56,7 @@ func TestTidyCompletion_ATypeBeforeItsConstructors(t *testing.T) {
 		{"label":"FVector(double)","filterText":"FVector","kind":4,"sortText":"3f000000FVector"}]}}`)
 
 	// Act
-	got := sortedLabels(t, tidyCompletion(body))
+	got := sortedLabels(t, tidyCompletion(body, ""))
 
 	// Assert: FVector has no class in the list, so its constructor keeps
 	// its place.
@@ -150,7 +150,7 @@ func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, ""), &m); err != nil {
 		t.Fatal(err)
 	}
 
@@ -161,5 +161,57 @@ func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "macro,macro,void" {
 		t.Fatalf("details: %q", got)
+	}
+}
+
+func TestTidyCompletion_WhatIsNearlyTypedOutComesFirst(t *testing.T) {
+	// Arrange: clangd's own scores for UE_LO in an Unreal file, and a
+	// variable of the function, which it scores far higher.
+	body := []byte(`{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[
+		{"label":"UE_LOG_EXPAND_IS_FATAL_SetColor(ActiveBlock, InactiveBlock)","filterText":"UE_LOG_EXPAND_IS_FATAL_SetColor","kind":3,"sortText":"4057e475UE_LOG_EXPAND_IS_FATAL_SetColor"},
+		{"label":"UE_LOG_ACTIVE(CategoryName, Verbosity)","filterText":"UE_LOG_ACTIVE","kind":3,"sortText":"40a80791UE_LOG_ACTIVE"},
+		{"label":"UE_LOG(CategoryName, Verbosity, Format, ...)","filterText":"UE_LOG","kind":3,"sortText":"40a80791UE_LOG"},
+		{"label":"ue_local_count","kind":6,"detail":"int","sortText":"3f84bcc1ue_local_count"}]}}`)
+
+	// Act
+	got := sortedLabels(t, tidyCompletion(body, "UE_LO"))
+
+	// Assert: UE_LOG first after the variable; the other two weigh about
+	// the same (0.527 and 0.523).
+	want := "ue_local_count UE_LOG(CategoryName, Verbosity, Format, ...) UE_LOG_EXPAND_IS_FATAL_SetColor(ActiveBlock, InactiveBlock) UE_LOG_ACTIVE(CategoryName, Verbosity)"
+	if got != want {
+		t.Fatalf("by sortText:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestTidyCompletion_ClangdsOrderWithoutAWord(t *testing.T) {
+	// After FColor:: or one letter, nothing tells the names apart yet.
+	body := []byte(`{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[
+		{"label":"char","kind":14,"sortText":"3f000000char"},
+		{"label":"cos(double x)","filterText":"cos","kind":3,"detail":"double","sortText":"3f100000cos"}]}}`)
+
+	for _, word := range []string{"", "c"} {
+		if got := sortedLabels(t, tidyCompletion(body, word)); got != "char cos(double x)" {
+			t.Errorf("word %q: %s", word, got)
+		}
+	}
+}
+
+func TestScoreEncodingIsClangds(t *testing.T) {
+	// 40a80791 is clangd's sortText head for a score of about 0.84.
+	got := -decodeScore(0x40a80791)
+	if got < 0.84 || got > 0.85 {
+		t.Fatalf("decoded %v", got)
+	}
+	if enc := encodeScore(-got); enc != 0x40a80791 {
+		t.Fatalf("encoded back %08x", enc)
+	}
+}
+
+func TestTypedWord(t *testing.T) {
+	for line, want := range map[string]string{"  UE_LO": "UE_LO", "FColor::": "", "  x = FStr": "FStr", "": "", "a.b_2": "b_2"} {
+		if got := typedWord(line); got != want {
+			t.Errorf("typedWord(%q) = %q, want %q", line, got, want)
+		}
 	}
 }
