@@ -314,6 +314,7 @@ defineExpose({ entries, menu, open, rows: loaded })
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
   font-size: 12px;
 }
 .bmx-c-explorer .bar {
@@ -323,14 +324,21 @@ defineExpose({ entries, menu, open, rows: loaded })
   gap: 2px;
   padding: 0 8px 6px;
 }
+/* A select is as wide as its longest option, and that width held the
+   sidebar's row open: a long configuration pushed Refresh down. Its width
+   is the row's; the option shows cut. */
 .bmx-c-explorer .config {
   flex-basis: 100%;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   margin-bottom: 4px;
+  text-overflow: ellipsis;
 }
 .bmx-c-explorer .filter {
   flex: 1;
-  min-width: 60px;
+  width: 0;
+  min-width: 40px;
   margin-right: 4px;
 }
 /* The buttons keep together: in a narrow sidebar the search box shrinks
