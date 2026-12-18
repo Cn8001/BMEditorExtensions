@@ -303,3 +303,16 @@ func TestWithLimit(t *testing.T) {
 		t.Fatalf("became %+v", m)
 	}
 }
+
+func TestInDirectiveText(t *testing.T) {
+	for line, want := range map[string]bool{
+		"#pragma ": true, "#pragma on": true, "  #  pragma once": true, "#pragma warning(dis": true,
+		"#error some te": true, "#warning x": true,
+		"#pra": false, "#pragma": false, "#pragmax": false, "#if WITH_ED": false, "#include \"A": false,
+		"int pragma = on": false, "": false,
+	} {
+		if got := inDirectiveText(line); got != want {
+			t.Errorf("inDirectiveText(%q) = %v, want %v", line, got, want)
+		}
+	}
+}

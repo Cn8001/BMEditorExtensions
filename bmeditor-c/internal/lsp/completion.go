@@ -323,6 +323,25 @@ func nameOf(item map[string]any) string {
 	return strings.TrimSpace(name)
 }
 
+// inDirectiveText is whether the cursor, after line, is past the name of a
+// #pragma, #error or #warning. clangd offers nothing for a pragma, and
+// before it has parsed the file it answers from its index without the line
+// around the word: #pragma once offered std::once_flag, which Enter took.
+// While the name is typed (#pra) clangd completes it.
+func inDirectiveText(line string) bool {
+	d := strings.TrimLeft(line, " \t")
+	if !strings.HasPrefix(d, "#") {
+		return false
+	}
+	d = strings.TrimLeft(d[1:], " \t")
+	for _, name := range []string{"pragma", "error", "warning"} {
+		if rest, ok := strings.CutPrefix(d, name); ok && rest != "" && (rest[0] == ' ' || rest[0] == '\t' || rest[0] == '(') {
+			return true
+		}
+	}
+	return false
+}
+
 // inLiteral is whether the cursor, after line (the text of its line before
 // it), is inside a string or character literal other than an #include's
 // name. clangd offers nothing there once it has parsed the file, but before

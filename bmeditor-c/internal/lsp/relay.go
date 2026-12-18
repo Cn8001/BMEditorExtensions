@@ -258,7 +258,7 @@ func (r *relay) fromEditor(body []byte) {
 		if m.Method == "textDocument/completion" {
 			var c bool
 			line, after, c = r.docs.lineAround(m.Params)
-			if inLiteral(line, c) {
+			if inLiteral(line, c) || inDirectiveText(line) {
 				r.answer(m.ID, map[string]any{"isIncomplete": false, "items": []any{}})
 				return
 			}
