@@ -38,14 +38,16 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // (Actor.h", vector>), marks a folder as a file, and gives neither a
 // detail, so the list showed names without a type; a header now says
 // header and a folder says folder. What is inserted is left as clangd
-// sent it.
+// sent it, but for its closing quote or bracket when the line has it right
+// after the cursor: the editor closes a quote as it is typed, and
+// CoreMinimal.h" made #include "CoreMinimal.h"".
 //
 // A macro has no detail either, and clangd gives it the kind of a function
 // (UE_LOG) or of text (PLATFORM_WINDOWS): it says macro. One without
 // parameters is a constant, so it does not look like a plain word or like
 // UE_LOG.
 //
-// word is the name typed so far. clangd's ranking puts long names it has
+// c.word is the name typed so far. clangd's ranking puts long names it has
 // little reason for above the one meant: for UE_LO it put
 // UE_LOG_EXPAND_IS_FATAL_SetColor above UE_LOG, and for TEX twelve
 // TEXTURE..._API macros above TEXT. Its score is weighed by how much of a
@@ -53,7 +55,7 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // first, and a variable of the function, which clangd scores far higher,
 // stays on top.
 //
-// keep, when above 0, is how many items the editor gets: the relay asked
+// c.keep, when above 0, is how many items the editor gets: the relay asked
 // clangd for more (see completionLimit), and the best of them by match and
 // rank are kept.
 //
@@ -61,7 +63,8 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // asks again as the word grows and shows clangd's ranking for it. clangd
 // answers from what it has indexed so far, so in the first seconds after
 // a file opens it said DrawDebug had one name, and that list stayed.
-func tidyCompletion(body []byte, word string, keep int) []byte {
+func tidyCompletion(body []byte, c completion) []byte {
+	word, keep := c.word, c.keep
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var m map[string]any
@@ -116,6 +119,9 @@ func tidyCompletion(body []byte, word string, keep int) []byte {
 			item["insertText"] = label
 		}
 		item["label"] = name
+		if c.next == '"' || c.next == '>' {
+			unclose(item, string(c.next))
+		}
 		if strings.HasSuffix(name, "/") {
 			item["kind"] = kindFolder
 			setDetail(item, "folder")
@@ -147,6 +153,25 @@ func tidyCompletion(body []byte, word string, keep int) []byte {
 		return body
 	}
 	return out
+}
+
+// completion is a completion request clangd owes an answer.
+type completion struct {
+	word string // the name typed so far
+	keep int    // how many items the editor gets; 0 is all
+	next byte   // the character after the cursor, 0 at the line's end
+}
+
+// unclose drops closer from the end of what item inserts.
+func unclose(item map[string]any, closer string) {
+	if t, ok := item["insertText"].(string); ok {
+		item["insertText"] = strings.TrimSuffix(t, closer)
+	}
+	if e, ok := item["textEdit"].(map[string]any); ok {
+		if t, ok := e["newText"].(string); ok {
+			e["newText"] = strings.TrimSuffix(t, closer)
+		}
+	}
 }
 
 // completionLimit is how many items to ask clangd for, for word: 0 leaves
@@ -384,9 +409,10 @@ func inLiteral(line string, c bool) bool {
 	return false
 }
 
-// lineBefore is the text before a completion request's position on its line,
-// and whether the document is C (not C++), for a document the relay holds.
-func (d docs) lineBefore(params json.RawMessage) (string, bool) {
+// lineAround is the text before and after a request's position on its
+// line, and whether the document is C (not C++), for a document the relay
+// holds.
+func (d docs) lineAround(params json.RawMessage) (before, after string, c bool) {
 	var p struct {
 		TextDocument struct {
 			URI string `json:"uri"`
@@ -394,15 +420,19 @@ func (d docs) lineBefore(params json.RawMessage) (string, bool) {
 		Position position `json:"position"`
 	}
 	if json.Unmarshal(params, &p) != nil {
-		return "", false
+		return "", "", false
 	}
 	cur, ok := d[p.TextDocument.URI]
 	if !ok {
-		return "", false
+		return "", "", false
 	}
 	at := offset(cur.Text, p.Position)
 	start := strings.LastIndexByte(cur.Text[:at], '\n') + 1
-	return cur.Text[start:at], cur.Language == "c"
+	end := strings.IndexByte(cur.Text[at:], '\n')
+	if end < 0 {
+		end = len(cur.Text) - at
+	}
+	return cur.Text[start:at], strings.TrimSuffix(cur.Text[at:at+end], "\r"), cur.Language == "c"
 }
 
 // typedWord is the name being typed at the end of line: what the list is

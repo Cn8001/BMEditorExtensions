@@ -109,12 +109,6 @@ type relay struct {
 
 func key(id json.RawMessage) string { return string(id) }
 
-// completion is a completion request clangd owes an answer.
-type completion struct {
-	word string // typed so far
-	keep int    // how many items the editor gets; 0 is all
-}
-
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
@@ -260,10 +254,10 @@ func (r *relay) fromEditor(body []byte) {
 		if m.Method == "shutdown" {
 			r.shutdown = true
 		}
-		var line string
+		var line, after string
 		if m.Method == "textDocument/completion" {
 			var c bool
-			line, c = r.docs.lineBefore(m.Params)
+			line, after, c = r.docs.lineAround(m.Params)
 			if inLiteral(line, c) {
 				r.answer(m.ID, map[string]any{"isIncomplete": false, "items": []any{}})
 				return
@@ -272,6 +266,9 @@ func (r *relay) fromEditor(body []byte) {
 		r.pending[key(m.ID)] = m.ID
 		if m.Method == "textDocument/completion" {
 			c := completion{word: typedWord(line)}
+			if after != "" {
+				c.next = after[0]
+			}
 			if n := completionLimit(c.word); n > 0 && !r.o.userLimit {
 				body, c.keep = withLimit(body, n), editorLimit
 			}
@@ -329,7 +326,7 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 		delete(r.pending, key(m.ID))
 		if c, ok := r.completing[key(m.ID)]; ok {
 			delete(r.completing, key(m.ID))
-			body = tidyCompletion(body, c.word, c.keep)
+			body = tidyCompletion(body, c)
 		}
 	case m.ID != nil:
 		r.asks[key(m.ID)] = true

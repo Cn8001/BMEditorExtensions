@@ -573,6 +573,26 @@ func TestServe_IncludeNamesReadAsVisualStudios(t *testing.T) {
 	}
 }
 
+func TestServe_AClosedQuoteIsNotInsertedAgain(t *testing.T) {
+	// Arrange: the editor closed the quote as it was typed.
+	e := open(t, false)
+	e.start()
+	e.send(didOpen("file:///w/a.cpp", "cpp", `#include "A"`))
+
+	// Act
+	got, _ := e.await2(2, `{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///w/a.cpp"},"position":{"line":0,"character":11}}}`)
+
+	// Assert: Actor.h, not Actor.h", and a folder as clangd sent it.
+	var shown []string
+	for _, it := range result(t, got)["items"].([]any) {
+		i := it.(map[string]any)
+		shown = append(shown, fmt.Sprintf("%v|%v", i["label"], i["insertText"]))
+	}
+	if want := `Actor.h|Actor.h Components/|Components/ vector|vector> x|x`; strings.Join(shown, " ") != want {
+		t.Fatalf("items\n%s\nwant\n%s", strings.Join(shown, " "), want)
+	}
+}
+
 func TestServe_CompletionAsksClangdForMoreAndKeepsTheBest(t *testing.T) {
 	for _, c := range []struct {
 		name string

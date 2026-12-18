@@ -25,7 +25,7 @@ func TestTidyCompletion_TheProjectsNamesBeforeTheSystems(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body, "", 0), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, completion{}), &m); err != nil {
 		t.Fatal(err)
 	}
 	items := m.Result.Items
@@ -57,7 +57,7 @@ func TestTidyCompletion_ATypeBeforeItsConstructors(t *testing.T) {
 		{"label":"FVector(double)","filterText":"FVector","kind":4,"sortText":"3f000000FVector"}]}}`)
 
 	// Act
-	got := sortedLabels(t, tidyCompletion(body, "", 0))
+	got := sortedLabels(t, tidyCompletion(body, completion{}))
 
 	// Assert: FVector has no class in the list, so its constructor keeps
 	// its place.
@@ -152,7 +152,7 @@ func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body, "", 0), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, completion{}), &m); err != nil {
 		t.Fatal(err)
 	}
 
@@ -176,7 +176,7 @@ func TestTidyCompletion_WhatIsNearlyTypedOutComesFirst(t *testing.T) {
 		{"label":"ue_local_count","kind":6,"detail":"int","sortText":"3f84bcc1ue_local_count"}]}}`)
 
 	// Act
-	got := sortedLabels(t, tidyCompletion(body, "UE_LO", 0))
+	got := sortedLabels(t, tidyCompletion(body, completion{word: "UE_LO"}))
 
 	// Assert: UE_LOG first after the variable; the other two weigh about
 	// the same (0.527 and 0.523).
@@ -193,7 +193,7 @@ func TestTidyCompletion_ClangdsOrderWithoutAWord(t *testing.T) {
 		{"label":"cos(double x)","filterText":"cos","kind":3,"detail":"double","sortText":"3f100000cos"}]}}`)
 
 	for _, word := range []string{"", "c"} {
-		if got := sortedLabels(t, tidyCompletion(body, word, 0)); got != "char cos(double x)" {
+		if got := sortedLabels(t, tidyCompletion(body, completion{word: word})); got != "char cos(double x)" {
 			t.Errorf("word %q: %s", word, got)
 		}
 	}
@@ -238,7 +238,7 @@ func TestTidyCompletion_KeepsTheBestOfAWiderList(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body, "DrawDebug", 3), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, completion{word: "DrawDebug", keep: 3}), &m); err != nil {
 		t.Fatal(err)
 	}
 
@@ -266,14 +266,14 @@ func TestTidyCompletion_EveryListIsIncomplete(t *testing.T) {
 				} `json:"items"`
 			} `json:"result"`
 		}
-		if err := json.Unmarshal(tidyCompletion([]byte(body), "x", 0), &m); err != nil {
+		if err := json.Unmarshal(tidyCompletion([]byte(body), completion{word: "x"}), &m); err != nil {
 			t.Fatalf("%s: %v", body, err)
 		}
 		if !m.Result.IsIncomplete || len(m.Result.Items) != 1 || m.Result.Items[0].Label != "x" {
 			t.Errorf("%s: became %+v", body, m.Result)
 		}
 	}
-	if got := string(tidyCompletion([]byte(`{"jsonrpc":"2.0","id":2,"result":null}`), "x", 0)); got != `{"jsonrpc":"2.0","id":2,"result":null}` {
+	if got := string(tidyCompletion([]byte(`{"jsonrpc":"2.0","id":2,"result":null}`), completion{word: "x"})); got != `{"jsonrpc":"2.0","id":2,"result":null}` {
 		t.Errorf("no result became %s", got)
 	}
 }
