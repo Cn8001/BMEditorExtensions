@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.8
+
+- A name clangd ranks high is no longer missing from the list. clangd
+  picks a hundred names from its index by a rough rank before it ranks
+  them: in an actor's `Tick`, `DrawDebug` listed `FRigUnit_DrawDebug...`
+  structs but not `DrawDebugSphere`, and `Get` had no `GetWorld`. From the
+  second letter on clangd is asked for 500 names, 1000 from the fourth,
+  and the editor gets the best hundred, those starting with the word
+  first. A `--limit-results` in the clangd arguments is left as it is.
+- The list is asked for again as the word grows, as VS Code does with
+  clangd. In the first seconds after a file opens clangd's index is not
+  loaded yet, and the short list it gave then stayed.
+
 ## 0.2.7
 
 - Nothing is offered inside a string or a character literal. Before clangd
