@@ -191,6 +191,29 @@ func register(s *host.Server, st *state) {
 		}
 		return res, nil
 	}))
+	s.Handle("asset.newFile", handler(s, func(_ context.Context, root string, p struct{ Dir, Name string }) (any, error) {
+		meta := s.Context().Setting("createMeta") != "false"
+		path, err := unity.NewFile(unity.Detect(root), p.Dir, strings.TrimSpace(p.Name), meta)
+		if err != nil && path == "" {
+			return nil, &host.Error{Code: "NEW_FILE", Message: err.Error()}
+		}
+		res := map[string]string{"path": path}
+		if err != nil {
+			res["warning"] = err.Error()
+		}
+		return res, nil
+	}))
+	s.Handle("asset.move", handler(s, func(_ context.Context, root string, p struct{ Path, Dir string }) (any, error) {
+		to, err := unity.MoveAsset(unity.Detect(root), p.Path, p.Dir)
+		if err != nil && to == "" {
+			return nil, &host.Error{Code: "MOVE", Message: err.Error()}
+		}
+		res := map[string]string{"path": to}
+		if err != nil {
+			res["warning"] = err.Error()
+		}
+		return res, nil
+	}))
 	s.Handle("asset.delete", handler(s, func(_ context.Context, root string, p struct{ Path string }) (any, error) {
 		if err := unity.DeleteAsset(unity.Detect(root), p.Path); err != nil {
 			return nil, &host.Error{Code: "DELETE", Message: err.Error()}
