@@ -253,6 +253,31 @@ func TestTidyCompletion_KeepsTheBestOfAWiderList(t *testing.T) {
 	}
 }
 
+func TestTidyCompletion_EveryListIsIncomplete(t *testing.T) {
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[{"label":"x","kind":6,"detail":"int"}]}}`,
+		`{"jsonrpc":"2.0","id":2,"result":[{"label":"x","kind":6,"detail":"int"}]}`,
+	} {
+		var m struct {
+			Result struct {
+				IsIncomplete bool `json:"isIncomplete"`
+				Items        []struct {
+					Label string `json:"label"`
+				} `json:"items"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(tidyCompletion([]byte(body), "x", 0), &m); err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		if !m.Result.IsIncomplete || len(m.Result.Items) != 1 || m.Result.Items[0].Label != "x" {
+			t.Errorf("%s: became %+v", body, m.Result)
+		}
+	}
+	if got := string(tidyCompletion([]byte(`{"jsonrpc":"2.0","id":2,"result":null}`), "x", 0)); got != `{"jsonrpc":"2.0","id":2,"result":null}` {
+		t.Errorf("no result became %s", got)
+	}
+}
+
 func TestCompletionLimit(t *testing.T) {
 	for word, want := range map[string]int{"": 0, "D": 0, "Dr": 500, "UE_": 500, "Draw": 1000, "DrawDebug": 1000} {
 		if got := completionLimit(word); got != want {

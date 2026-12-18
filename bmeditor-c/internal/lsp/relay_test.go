@@ -600,7 +600,7 @@ func TestServe_CompletionAsksClangdForMoreAndKeepsTheBest(t *testing.T) {
 					limit = "limit " + fmt.Sprint(i["detail"])
 				}
 			}
-			if s := fmt.Sprintf("%s, %d items", limit, len(items)); s != c.want || list["isIncomplete"] != (len(items) == 100) {
+			if s := fmt.Sprintf("%s, %d items", limit, len(items)); s != c.want || list["isIncomplete"] != true {
 				t.Fatalf("%s, incomplete %v; want %s", s, list["isIncomplete"], c.want)
 			}
 		})

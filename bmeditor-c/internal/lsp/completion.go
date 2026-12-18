@@ -56,6 +56,11 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // keep, when above 0, is how many items the editor gets: the relay asked
 // clangd for more (see completionLimit), and the best of them by match and
 // rank are kept.
+//
+// Every list says it is incomplete, as vscode-clangd makes it: the editor
+// asks again as the word grows and shows clangd's ranking for it. clangd
+// answers from what it has indexed so far, so in the first seconds after
+// a file opens it said DrawDebug had one name, and that list stayed.
 func tidyCompletion(body []byte, word string, keep int) []byte {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -74,6 +79,7 @@ func tidyCompletion(body []byte, word string, keep int) []byte {
 		return body
 	}
 	items, _ := list["items"].([]any)
+	list["isIncomplete"] = true
 	types := map[string]string{} // a type's sortText, by name
 	for _, it := range items {
 		item, ok := it.(map[string]any)
@@ -135,7 +141,6 @@ func tidyCompletion(body []byte, word string, keep int) []byte {
 	}
 	if keep > 0 && len(items) > keep {
 		list["items"] = best(items, word, keep)
-		list["isIncomplete"] = true
 	}
 	out, err := json.Marshal(m)
 	if err != nil {
