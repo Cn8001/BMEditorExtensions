@@ -229,4 +229,5 @@ starts a debug session from launch arguments the script computes,
 `formatOnSave` in `register` formats a tab before it is saved. From
 BMEditor 0.1.12, `previews` in `register` renders a tab beside its text,
 with the editor's Source, Split and Preview buttons, and `ui.previewTab`
-switches between them.
+switches between them. From BMEditor 0.2.0, `ui.prompt` and `ui.ask` ask
+in the editor's own name box and question, as its Explorer does.

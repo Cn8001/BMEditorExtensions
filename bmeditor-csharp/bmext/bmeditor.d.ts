@@ -45,6 +45,17 @@ export interface Contributions {
   // 0.1.5 and later): inline completion, a gutter.
   editor?: (tab: Tab) => Extension
   panels?: { id: string; label: string; component: Component; busy?: () => boolean }[]
+  // popups are views in a window of their own, which ui.openPopup opens
+  // (BMEditor 0.1.7 and later): one the user moves anywhere, out of the
+  // editor's window too. The window runs only this extension, with its own
+  // state: what the view does to tabs, notices and Settings happens in the
+  // main window, and ui.inPopup is true there.
+  popups?: { id: string; title: string; component: Component; width?: number; height?: number }[]
+  // previews render a tab beside or instead of its text, as the editor's
+  // own Markdown, HTML and OpenAPI previews do: the Source, Split and
+  // Preview buttons and Ctrl+Shift+V (BMEditor 0.1.12 and later). when picks
+  // the tabs; the component gets the tab as a prop.
+  previews?: { id: string; label: string; when: (tab: Tab) => boolean; component: Component }[]
   // sidebar adds views to the sidebar, each with a button in its switch
   // (BMEditor 0.1.5 and later). One with replaces: 'explorer' is another
   // view of the Explorer while when holds, beside its files, as Rider
@@ -68,6 +79,19 @@ export interface Contributions {
   // explorerHide leaves a file or folder out of the Explorer (BMEditor 0.1.5
   // and later): one the project's tools generate, which nobody edits.
   explorerHide?: (entry: { name: string; path: string; isDir: boolean }) => boolean
+  // formatOnSave says whether a tab of the extension's languages is
+  // formatted through its language server before it is saved (BMEditor
+  // 0.1.10 and later; Shift+Alt+F formats through the server in any case).
+  formatOnSave?: (tab: Tab) => boolean
+}
+
+// DebugLaunch is a debug session the extension sets up from its own project
+// model, such as a solution's configuration and startup project.
+export interface DebugLaunch {
+  adapter: string // a debugger the manifest declares, by its id
+  request?: 'launch' | 'attach' // launch by default
+  args: Record<string, unknown> // the launch or attach request's arguments, as the adapter takes them
+  title?: string // names the session; the program's name by default
 }
 
 type Text = string | (() => string) // a getter follows the extension's state
@@ -138,6 +162,11 @@ export interface ExtensionAPI {
     // openFile opens a file in a tab, or switches to its tab, and goes to
     // pos when given. quiet leaves out the "Cannot open" notice on failure.
     openFile(path: string, pos?: { line: number; col: number; length?: number }, quiet?: boolean): Promise<void>
+    // renamed moves the tabs on a file or folder the extension moved on
+    // disk to where it went; close closes a tab, asking first if it has
+    // changes not saved (a deleted file's: set its dirty false first).
+    renamed?(from: string, to: string): void
+    close?(id: string): Promise<boolean>
   }
   ide: { folder: string; activeId: string; tabs: Tab[]; settingsOpen: boolean; [key: string]: unknown }
   ui: {
@@ -153,6 +182,23 @@ export interface ExtensionAPI {
     // too; showOutput opens Output on that channel.
     output(text: string, stream?: 'info' | 'stdout' | 'stderr'): void
     showOutput(): void
+    // Popups (BMEditor 0.1.7 and later): openPopup opens one, or brings it
+    // to the front; popupOpen follows whether it is open. A reload of the
+    // main window closes them.
+    openPopup?(id: string): Promise<void>
+    closePopup?(id: string): Promise<void>
+    popupOpen?(id: string): boolean
+    inPopup?: boolean
+    // previewTab shows a tab that has a preview as source, split or preview
+    // (BMEditor 0.1.12 and later): an older editor, which has no previews,
+    // lacks it.
+    previewTab?(id: string, view: 'edit' | 'split' | 'preview'): void
+    // prompt asks for a line of text in the box the editor's Explorer asks
+    // a new file's name in, and answers it, or null when dismissed; ask asks
+    // a question with buttons, as its Delete does, and answers the id of the
+    // button, or null (BMEditor 0.2.0 and later).
+    prompt?(spec: { title: string; placeholder?: string; value?: string }): Promise<string | null>
+    ask?(spec: { title: string; message: string[]; actions: { id: string; label: string; primary?: boolean }[] }): Promise<string | null>
   }
   paths: { relativeTo(root: string, path: string): string }
   components: {
@@ -163,4 +209,19 @@ export interface ExtensionAPI {
     DropMenu?: Component
   }
   theme: { palette: Record<string, string> }
+  // debug starts a session the extension describes (BMEditor 0.1.10 and
+  // later). The debugger's prepare is skipped: build first. start answers
+  // whether the session started.
+  debug?: {
+    start(launch: DebugLaunch): Promise<boolean>
+    status(): 'idle' | 'starting' | 'running' | 'stopped'
+  }
+  // lsp reaches the language server that serves a language (BMEditor 0.1.10
+  // and later). request sends one of the server's own requests after the
+  // edits it has not seen; on hears its notifications, a copy of each, also
+  // ones the editor drops (clangd's textDocument/inactiveRegions).
+  lsp?: {
+    request<T = unknown>(language: string, method: string, params?: unknown): Promise<T>
+    on(language: string, method: string, fn: (params: any) => void): () => void
+  }
 }

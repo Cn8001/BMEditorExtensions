@@ -5,6 +5,16 @@ manager, the SDKs and bmx. The version is in VERSION; its section here
 becomes the notes of its release (scripts/release-bmext.sh), and a version
 is released only when it has one.
 
+## Unreleased
+
+Released with BMEditor 0.2.0, as one version.
+
+- `ui.prompt` and `ui.ask`: the box the editor's Explorer asks a name in,
+  and its question with buttons, for an extension's own New, Rename and
+  Delete. `session.renamed` moves the tabs on what moved on disk, and
+  `session.close` closes a tab; the editor had both, now they are typed.
+  Need BMEditor 0.2.0; an older editor has no `ui.prompt` or `ui.ask`.
+
 ## 0.3.2
 
 - `entry` on a debugger: the function F10 and F11 stop on when they start
