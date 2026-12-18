@@ -414,7 +414,7 @@ defineExpose({ entries, menu, open, rows: loaded, asking, answer })
       <select v-if="configurations.length > 1" class="config" :value="active" title="Configuration" :disabled="!!store.job" @change="pick">
         <option v-for="c in configurations" :key="label(c)" :value="label(c)">{{ label(c) }}</option>
       </select>
-      <input v-model="filter" class="filter" placeholder="Search Solution Explorer" spellcheck="false" />
+      <input v-model="filter" class="search" placeholder="Search Solution Explorer" spellcheck="false" />
       <span class="tools">
         <button title="Track Active Item" :class="{ on: track }" @click="track = !track"><i class="codicon codicon-target" /></button>
         <button title="Collapse All" @click="collapseAll"><i class="codicon codicon-collapse-all" /></button>
@@ -511,7 +511,8 @@ defineExpose({ entries, menu, open, rows: loaded, asking, answer })
   margin-bottom: 4px;
   text-overflow: ellipsis;
 }
-.bmx-c-explorer .filter {
+/* The search box: .bar's own, as a filter's row has the class filter. */
+.bmx-c-explorer .bar .search {
   flex: 1;
   width: 0;
   min-width: 40px;

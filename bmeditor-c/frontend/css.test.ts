@@ -36,4 +36,19 @@ describe.runIf(existsSync(path))('style.css', () => {
     })
     expect(bad).toEqual([])
   })
+
+  // A tree row has its node's kind as a class (row filter, row file): a
+  // rule on .filter alone shrank every folder's row to the search box's
+  // width, its name cut away.
+  it('styles a tree row only as a row', () => {
+    const kinds = ['solution', 'folder', 'project', 'filter', 'file', 'error']
+    const bad: string[] = []
+    root.walkRules((rule) => {
+      for (const s of rule.selectors) {
+        const last = s.trim().split(/[\s>+~]+/).pop() ?? ''
+        for (const kind of kinds) if (new RegExp(`\\.${kind}(?![\\w-])`).test(last) && !/\.row\b/.test(last)) bad.push(s)
+      }
+    })
+    expect(bad).toEqual([])
+  })
 })
