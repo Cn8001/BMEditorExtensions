@@ -33,6 +33,7 @@ func fakeClangd() {
 	texts := map[string]string{}
 	versions := map[string]int{}
 	answers := 0
+	var lateHover []byte // a hover answered after the next signature help
 	reply := func(id json.RawMessage, result any) {
 		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 		_ = out.Write(body)
@@ -70,6 +71,23 @@ func fakeClangd() {
 		case "test/hover":
 			uri := p.TextDocument.URI
 			reply(m.ID, map[string]any{"pid": os.Getpid(), "text": texts[uri], "version": versions[uri], "answers": answers, "open": len(texts)})
+		case "textDocument/hover": // a macro's hover when the text has MACRO
+			contents := "### function `inner`\n\n---\n```cpp\nvoid inner(int x)\n```"
+			if strings.Contains(texts[p.TextDocument.URI], "MACRO") {
+				contents = "### macro `MACRO`\n\n---\n```cpp\n#define MACRO(First, Second) inner(First)\n```"
+			}
+			body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"contents": map[string]any{"kind": "markdown", "value": contents}}})
+			if strings.Contains(texts[p.TextDocument.URI], "LATE") {
+				lateHover = body
+				break
+			}
+			_ = out.Write(body)
+		case "textDocument/signatureHelp": // clangd's: the call the macro's body makes
+			reply(m.ID, map[string]any{"signatures": []any{map[string]any{"label": "inner(int x)", "parameters": []any{map[string]any{"label": []int{6, 11}}}}}, "activeSignature": 0, "activeParameter": 0})
+			if lateHover != nil {
+				_ = out.Write(lateHover)
+				lateHover = nil
+			}
 		case "textDocument/completion":
 			if p.Limit != nil { // the limit asked for, and more names than the editor gets
 				items := []string{fmt.Sprintf(`{"label":"Draw_limit","kind":6,"detail":"%d","sortText":"0"}`, *p.Limit)}
@@ -590,6 +608,31 @@ func TestServe_AClosedQuoteIsNotInsertedAgain(t *testing.T) {
 	}
 	if want := `Actor.h|Actor.h Components/|Components/ vector|vector> x|x`; strings.Join(shown, " ") != want {
 		t.Fatalf("items\n%s\nwant\n%s", strings.Join(shown, " "), want)
+	}
+}
+
+func TestServe_AMacrosSignatureIsItsOwn(t *testing.T) {
+	for _, c := range []struct{ name, text, want string }{
+		{"a macro", "MACRO(a, ", "MACRO(First, Second) 1"},
+		{"a macro whose hover comes last", "MACRO(a, /*LATE*/", "MACRO(First, Second) 1"},
+		{"a function", "func(a, ", "inner(int x) 0"},
+		{"no call", "x = 1", "inner(int x) 0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			e := open(t, false)
+			e.start()
+			e.send(didOpen("file:///w/a.cpp", "cpp", c.text))
+
+			// Act
+			got, _ := e.await2(2, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":"file:///w/a.cpp"},"position":{"line":0,"character":%d}}}`, len(c.text)))
+
+			// Assert
+			sig := result(t, got)["signatures"].([]any)[0].(map[string]any)
+			if s := fmt.Sprintf("%v %v", sig["label"], result(t, got)["activeParameter"]); s != c.want {
+				t.Fatalf("%s, want %s", s, c.want)
+			}
+		})
 	}
 }
 

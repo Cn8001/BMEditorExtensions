@@ -89,6 +89,9 @@ type relay struct {
 	docs         docs
 	pending      map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
 	completing   map[string]completion      // which of them are completions
+	signings     map[string]*signing        // which are signature helps whose callee clangd is asked about
+	hovers       map[string]string          // the relay's own hovers for them: the signature help's id, by hover id
+	own          int                        // the relay's own requests sent
 	refreshes    bool                       // the editor asks for semantic tokens again when told to
 	refreshed    int                        // refresh requests sent
 	asks         map[string]bool            // clangd's requests the editor owes an answer
@@ -112,7 +115,7 @@ func key(id json.RawMessage) string { return string(id) }
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
-	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]completion{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]completion{}, signings: map[string]*signing{}, hovers: map[string]string{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
 	r.refreshes = refreshes(first)
 	r.gen = 1
@@ -274,6 +277,9 @@ func (r *relay) fromEditor(body []byte) {
 			}
 			r.completing[key(m.ID)] = c
 		}
+		if m.Method == "textDocument/signatureHelp" {
+			r.askCallee(m)
+		}
 	default: // a notification
 		if m.Method == "textDocument/didClose" {
 			r.endParse(uriOf(m.Params))
@@ -302,6 +308,53 @@ func (r *relay) fromEditor(body []byte) {
 	r.send(body)
 }
 
+// post sends to clangd, or holds for it until it is initialized; the lock
+// is held.
+func (r *relay) post(body []byte) {
+	if !r.ready {
+		r.queue = append(r.queue, body)
+		return
+	}
+	r.send(body)
+}
+
+// askCallee asks clangd's hover about the name of the call a signature
+// help request m is in, when there is one (see macrosig.go); the lock is
+// held.
+func (r *relay) askCallee(m message) {
+	uri, c, ok := r.docs.callAt(m.Params)
+	if !ok {
+		return
+	}
+	r.own++
+	id := json.RawMessage(strconv.Quote("bmeditor-hover-" + strconv.Itoa(r.own)))
+	hover, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": "textDocument/hover",
+		"params": map[string]any{"textDocument": map[string]any{"uri": uri}, "position": c.at}})
+	if err != nil {
+		return
+	}
+	r.signings[key(m.ID)] = &signing{editor: m.ID, name: c.name, active: c.active}
+	r.hovers[key(id)] = key(m.ID)
+	r.post(hover)
+}
+
+// hovered takes clangd's hover about the callee of the signature help sig,
+// and sends clangd's answer to it if that came first; the lock is held.
+func (r *relay) hovered(sig string, body []byte) {
+	s, ok := r.signings[sig]
+	if !ok {
+		return
+	}
+	s.hovered = true
+	s.macro, _ = macroSignature(body, s.name, s.active)
+	if s.held == nil {
+		return
+	}
+	delete(r.signings, sig)
+	delete(r.pending, sig)
+	_ = r.out.Write(s.answer(s.held))
+}
+
 // send writes to the current clangd; the lock is held.
 func (r *relay) send(body []byte) {
 	if r.clangd != nil {
@@ -322,6 +375,19 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 		if c.gen > 1 && key(m.ID) == key(restartID(c.gen)) {
 			r.replay()
 			return
+		}
+		if sig, ok := r.hovers[key(m.ID)]; ok {
+			delete(r.hovers, key(m.ID))
+			r.hovered(sig, body)
+			return
+		}
+		if s, ok := r.signings[key(m.ID)]; ok {
+			if !s.hovered {
+				s.held = body // pending still: a restart fails it
+				return
+			}
+			delete(r.signings, key(m.ID))
+			body = s.answer(body)
 		}
 		delete(r.pending, key(m.ID))
 		if c, ok := r.completing[key(m.ID)]; ok {
@@ -505,6 +571,7 @@ func (r *relay) restart() {
 		r.fail(id, contentModified, "clangd restarted")
 	}
 	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]completion{}, map[string]bool{}, nil
+	r.signings, r.hovers = map[string]*signing{}, map[string]string{}
 	r.endParses() // the new clangd says again what it parses
 	for _, d := range r.docs {
 		d.parsed = false // the new clangd parses them again
@@ -586,6 +653,7 @@ func (r *relay) die(why string) {
 		r.fail(id, requestFailed, why)
 	}
 	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]completion{}, nil
+	r.signings, r.hovers = map[string]*signing{}, map[string]string{}
 	r.endParses()
 	show, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "window/showMessage", "params": map[string]any{"type": 1, "message": why}})
 	_ = r.out.Write(show)
