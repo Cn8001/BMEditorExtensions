@@ -28,6 +28,20 @@ export interface Item {
   project?: ProjectInfo
   error?: string
   deferred?: boolean // its children come from projectItems when opened
+  dir?: string // the folder on disk a project or filter is
+  filter?: string // a Visual Studio filter's path, A\B
+  linked?: boolean // a filter that is its folder (Unreal Engine's)
+}
+
+// Place is a row as the backend's file operations name it
+// (internal/fileops.Node).
+export interface Place {
+  kind: 'project' | 'filter' | 'file'
+  path?: string
+  dir?: string
+  filter?: string
+  linked?: boolean
+  project?: string // the path of the project it is in
 }
 
 export interface Solution {

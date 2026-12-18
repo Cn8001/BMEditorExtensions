@@ -22,6 +22,9 @@ type Project struct {
 	// case.
 	defs  map[string]map[string]string
 	Items []*Item
+	// Filters are the filters the .filters file declares, A\B, with files
+	// or without.
+	Filters []string
 	// Problems are imports that could not be read.
 	Problems []string
 }
@@ -440,6 +443,9 @@ func (p *Project) readFilters() {
 		}
 		for _, el := range g.Children {
 			if el.Name == "Filter" {
+				if name := strings.TrimSpace(el.attr("Include")); name != "" {
+					p.Filters = append(p.Filters, name)
+				}
 				continue
 			}
 			for _, md := range el.Children {

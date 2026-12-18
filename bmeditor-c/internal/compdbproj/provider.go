@@ -49,7 +49,8 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 		ws.Targets = []model.Target{{ID: id, Name: id, Artifact: program, Dir: root, Runnable: true}}
 	}
 	ws.Startup = provider.Startup(ws.Targets, o.Settings)
-	project := &model.Item{Kind: model.KindProject, Name: name, Path: root, Children: model.FileTree(root, model.Sources(root, 20000))}
+	files, empty := model.Scan(root, 20000)
+	project := &model.Item{Kind: model.KindProject, Name: name, Path: root, Dir: root, Children: model.FileTree(root, files, empty...)}
 	ws.Solution = &model.Solution{Name: name, Items: []*model.Item{project, {Kind: model.KindFile, Name: compdb.Name, Path: path}}}
 	return ws, nil
 }

@@ -7,6 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"bmeditor-c/internal/model"
+	"bmeditor-c/internal/provider"
+	"bmeditor-c/internal/settings"
 )
 
 // gameCopy is testdata's Game project in a folder of the test's own, with
@@ -268,5 +272,48 @@ func TestAddFile_ANewGroupWhenNoneHasTheKind(t *testing.T) {
 	}
 	if _, err := os.Stat(project + ".filters"); !os.IsNotExist(err) {
 		t.Error("a .filters file was made")
+	}
+}
+
+func TestProvider_FiltersNameTheirFilterAndFolder(t *testing.T) {
+	// Arrange
+	root := fixture(t)
+
+	// Act
+	ws, err := Provider{}.Load(t.Context(), root, provider.Options{Settings: settings.Defaults()})
+
+	// Assert: New File in Source Files goes beside its files, in src.
+	if err != nil {
+		t.Fatal(err)
+	}
+	var game *model.Item
+	for _, it := range ws.Solution.Items {
+		if it.Name == "Game" {
+			game = it
+		}
+	}
+	if game == nil || game.Dir != filepath.Join(root, "Game") {
+		t.Fatalf("Game: %+v", game)
+	}
+	src := filepath.Join(root, "Game", "src")
+	got := map[string]string{}
+	var walk func(items []*model.Item)
+	walk = func(items []*model.Item) {
+		for _, it := range items {
+			if it.Kind == model.KindFilter {
+				got[it.Filter] = it.Dir
+				if it.Linked {
+					t.Errorf("%s is linked outside Unreal Engine", it.Filter)
+				}
+			}
+			walk(it.Children)
+		}
+	}
+	walk(game.Children)
+	want := map[string]string{"Source Files": src, `Source Files\Legacy`: src, "Header Files": src}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s: %q, want %q (all %v)", k, got[k], v, got)
+		}
 	}
 }

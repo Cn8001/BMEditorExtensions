@@ -84,11 +84,11 @@ func (Provider) Load(ctx context.Context, root string, o provider.Options) (*mod
 		ws.Targets = append([]model.Target{{ID: filepath.Base(program), Name: filepath.Base(program), Artifact: program, Dir: root, Runnable: true}}, ws.Targets...)
 	}
 	ws.Startup = provider.Startup(ws.Targets, o.Settings)
-	files := model.Sources(root, 20000)
+	files, empty := model.Scan(root, 20000)
 	for _, c := range run.Commands {
 		files = append(files, c.File)
 	}
-	project := &model.Item{Kind: model.KindProject, Name: name, Path: mk, Children: model.FileTree(root, files),
+	project := &model.Item{Kind: model.KindProject, Name: name, Path: mk, Dir: root, Children: model.FileTree(root, files, empty...),
 		Project: &model.ProjectInfo{ID: ws.Startup, Type: "Makefile", Output: startupArtifact(ws), Built: true}}
 	ws.Solution = &model.Solution{Path: mk, Name: name, Items: []*model.Item{project}}
 	return ws, nil

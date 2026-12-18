@@ -1,4 +1,4 @@
-import type { Item, ProjectInfo, Workspace } from './api'
+import type { Item, Place, ProjectInfo, Workspace } from './api'
 
 // The Solution Explorer's tree, from the backend's items: solution folders,
 // projects (CMake targets, a Makefile's project), Visual Studio's filters,
@@ -25,6 +25,9 @@ export interface Node {
   // files are a project's file paths, lower case, to look in before its
   // children are made.
   files?: string
+  // place is the row for New, Rename, Delete and Move: a project's, a
+  // filter's or a file's.
+  place?: Place
 }
 
 export interface Row {
@@ -54,7 +57,7 @@ export async function openDeferred(n: Node, load: () => Promise<Item[]>, changed
   changed()
   try {
     const items = await load()
-    n.children = children(items, n.id)
+    n.children = children(items, n.id, n.place?.project)
     n.files = filesOf(items).join('\n')
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -130,7 +133,7 @@ function filesOf(items: Item[] | undefined, out: string[] = []): string[] {
   return out
 }
 
-function node(it: Item, parent: string): Node {
+function node(it: Item, parent: string, project?: string): Node {
   const id = `${parent}/${it.kind}:${it.path ?? it.name}`
   switch (it.kind) {
     case 'project': {
@@ -146,26 +149,35 @@ function node(it: Item, parent: string): Node {
         target: p?.id,
         title: [it.name, p?.type, p?.standard, p && !p.built ? 'not built in this configuration' : ''].filter(Boolean).join(' · '),
         files: filesOf(it.children).join('\n'),
+        place: { kind: 'project', path: it.path, dir: it.dir, project: it.path },
       }
       if (p && !p.built) n.detail = 'not built'
       if (it.deferred) {
         n.deferred = true
         n.files = ''
         n.title += ' · its files are read when opened'
-      } else n.lazy = () => children(it.children, id)
+      } else n.lazy = () => children(it.children, id, it.path)
       return n
     }
     case 'folder':
       return { id, label: it.name, icon: 'folder-library', kind: 'folder', children: children(it.children, id) }
-    case 'filter':
-      return { id, label: it.name, icon: 'folder', kind: 'filter', children: children(it.children, id) }
-    default:
-      return { id, label: it.name, icon: fileIcon(it.name), image: fileImage(it.name), kind: 'file', path: it.path }
+    case 'filter': {
+      const place: Place = { kind: 'filter', dir: it.dir, filter: it.filter, linked: it.linked, project }
+      // A filter of no folder or filter of its own (External) is no place.
+      const n: Node = { id, label: it.name, icon: 'folder', kind: 'filter', children: children(it.children, id, project) }
+      if (project && (it.dir || it.filter)) n.place = place
+      return n
+    }
+    default: {
+      const n: Node = { id, label: it.name, icon: fileIcon(it.name), image: fileImage(it.name), kind: 'file', path: it.path }
+      if (project && it.path) n.place = { kind: 'file', path: it.path, project }
+      return n
+    }
   }
 }
 
-function children(items: Item[] | undefined, parent: string): Node[] {
-  const out = (items ?? []).map((it) => node(it, parent)).sort(byLabel)
+function children(items: Item[] | undefined, parent: string, project?: string): Node[] {
+  const out = (items ?? []).map((it) => node(it, parent, project)).sort(byLabel)
   for (const c of out) compact(c)
   return out
 }
@@ -178,6 +190,7 @@ function compact(n: Node) {
     n.label += '/' + next.label
     n.id = next.id
     n.children = next.children
+    n.place = next.place
   }
 }
 

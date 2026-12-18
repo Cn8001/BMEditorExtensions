@@ -61,9 +61,19 @@ const (
 
 // Item is a node of the Solution Explorer.
 type Item struct {
-	Kind     string       `json:"kind"`
-	Name     string       `json:"name"`
-	Path     string       `json:"path,omitempty"` // a project's or a file's
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	Path string `json:"path,omitempty"` // a project's or a file's
+	// Dir is the folder on disk a project, or a filter of a folder's files,
+	// stands for: where New File puts a file. A Visual Studio filter has
+	// the folder its files share, if they do.
+	Dir string `json:"dir,omitempty"`
+	// Filter is a Visual Studio filter's path, A\B, as the .filters file
+	// writes it.
+	Filter string `json:"filter,omitempty"`
+	// Linked is a filter that is its Dir, as Unreal Engine's are: renaming
+	// or moving it does the same to the folder.
+	Linked   bool         `json:"linked,omitempty"`
 	Children []*Item      `json:"children,omitempty"`
 	Project  *ProjectInfo `json:"project,omitempty"`
 	Error    string       `json:"error,omitempty"`

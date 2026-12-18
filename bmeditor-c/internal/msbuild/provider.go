@@ -108,7 +108,22 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 	for _, e := range sln.Top() {
 		ws.Solution.Items = append(ws.Solution.Items, item(sln, e, byGUID, cache.deferred, ws.Active.Label()))
 	}
+	if isUnreal {
+		link(ws.Solution.Items)
+	}
 	return ws, nil
+}
+
+// link marks the filters that are their folder, as Unreal Engine makes
+// every filter: Private is the Private folder its files are in.
+func link(items []*model.Item) {
+	for _, it := range items {
+		if it.Kind == model.KindFilter && it.Filter != "" && it.Dir != "" {
+			name := it.Filter[strings.LastIndex(it.Filter, `\`)+1:]
+			it.Linked = strings.EqualFold(name, filepath.Base(it.Dir))
+		}
+		link(it.Children)
+	}
 }
 
 // pick is the solution to open: the setting's, else the best one at the
@@ -179,7 +194,7 @@ func item(s *Solution, e *Entry, byGUID map[string]*Project, later map[string]*d
 		}
 		return it
 	}
-	it := &model.Item{Kind: model.KindProject, Name: e.Name, Path: e.Path}
+	it := &model.Item{Kind: model.KindProject, Name: e.Name, Path: e.Path, Dir: filepath.Dir(e.Path)}
 	if !e.IsVC() {
 		it.Error = "not a C++ project"
 		return it
@@ -215,6 +230,13 @@ func info(p *Project, built bool) *model.ProjectInfo {
 // files are a project's items under their filters, as Visual Studio shows
 // them, or under their folders when the project has no .filters file.
 func files(p *Project) []*model.Item {
+	hasFilters := len(p.Filters) > 0
+	for _, it := range p.Items {
+		if it.Filter != "" {
+			hasFilters = true
+			break
+		}
+	}
 	root := &model.Item{}
 	folders := map[string]*model.Item{"": root}
 	var folder func(path string) *model.Item
@@ -228,16 +250,14 @@ func files(p *Project) []*model.Item {
 		}
 		f := &model.Item{Kind: model.KindFilter, Name: name}
 		folders[strings.ToLower(path)] = f
+		if hasFilters {
+			f.Filter = path
+		} else if path != "External" {
+			f.Dir = filepath.Join(p.Dir, filepath.FromSlash(path))
+		}
 		up := folder(parent)
 		up.Children = append(up.Children, f)
 		return f
-	}
-	hasFilters := false
-	for _, it := range p.Items {
-		if it.Filter != "" {
-			hasFilters = true
-			break
-		}
 	}
 	for _, it := range p.Items {
 		switch strings.ToLower(it.Type) {
@@ -255,8 +275,52 @@ func files(p *Project) []*model.Item {
 		f := folder(where)
 		f.Children = append(f.Children, &model.Item{Kind: model.KindFile, Name: filepath.Base(it.Path), Path: it.Path})
 	}
+	for _, name := range p.Filters {
+		folder(name) // shown before it has a file
+	}
+	if hasFilters {
+		for _, f := range root.Children {
+			sharedDir(f)
+		}
+	}
 	sortTree(root.Children)
 	return root.Children
+}
+
+// sharedDir sets a filter's Dir, and its filters', to the folder all its
+// files are in or under, if they share one: New File in Source Files puts
+// the file beside the others. It answers the folder.
+func sharedDir(f *model.Item) string {
+	if f.Kind == model.KindFile {
+		return filepath.Dir(f.Path)
+	}
+	shared, first := "", true
+	for _, c := range f.Children {
+		dir := sharedDir(c)
+		if dir == "" {
+			continue
+		}
+		if first {
+			shared, first = dir, false
+			continue
+		}
+		for shared != "" && !within(dir, shared) {
+			parent := filepath.Dir(shared)
+			if parent == shared {
+				shared = ""
+				break
+			}
+			shared = parent
+		}
+	}
+	f.Dir = shared
+	return shared
+}
+
+// within is whether path is dir or under it.
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func sortTree(items []*model.Item) {

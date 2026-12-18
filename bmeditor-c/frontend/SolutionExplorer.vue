@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
 import { api, label, loadWorkspace, openPath, regenerate, setConfiguration, setStartup, store, type Configuration, type Item } from './api'
+import { canAdd, canDelete, canDrop, canExclude, canRename, folderWord, move, newFile, newFolder, remove, rename, validName } from './fileops'
 import { debug, start } from './jobs'
 import Properties from './Properties.vue'
 import { expandable, openDeferred, pathTo, solutionTree, walk, type Node, type Row } from './tree'
@@ -152,8 +153,11 @@ function runnable(n: Node): boolean {
   return !!n.target && !!store.workspace?.targets?.some((t) => t.id === n.target && t.runnable)
 }
 
+const selectedNode = shallowRef<Node | null>(null)
+
 function select(n: Node) {
   selected.value = n.id
+  selectedNode.value = n
   store.ui.selected = n.kind === 'project' ? { kind: 'project', name: n.label, path: n.path, project: n.project } : null
 }
 
@@ -176,6 +180,8 @@ interface MenuEntry {
   icon: string
   run: () => unknown
   enabled?: boolean
+  key?: string // its key, shown beside it
+  danger?: boolean
 }
 
 const menu = ref<{ node: Node; x: number; y: number } | null>(null)
@@ -184,6 +190,10 @@ const busy = () => !!store.job || store.debugging
 function entries(n: Node): MenuEntry[] {
   const out: MenuEntry[] = []
   if (n.kind === 'file' && n.path) out.push({ label: 'Open', icon: 'go-to-file', run: () => openPath(n.path!) })
+  if (canAdd(n)) {
+    out.push({ label: 'New File…', icon: 'new-file', run: () => ask('file', n) })
+    out.push({ label: `New ${folderWord(n)}…`, icon: 'new-folder', run: () => ask('folder', n) })
+  }
   if (n.kind === 'solution') {
     const what = store.workspace?.system === 'msbuild' ? 'Solution' : ''
     out.push({ label: `Build ${what}`.trim(), icon: 'package', run: () => start('build'), enabled: !busy() })
@@ -205,7 +215,11 @@ function entries(n: Node): MenuEntry[] {
   if ((n.kind === 'project' || n.kind === 'solution') && n.path && /\.(sln|vcxproj|txt|json)$|Makefile$/i.test(n.path)) {
     out.push({ label: n.kind === 'project' ? 'Open Project File' : 'Open Solution File', icon: 'file-code', run: () => openPath(n.path!) })
   }
-  if (n.path) out.push({ label: 'Copy Path', icon: 'copy', run: () => navigator.clipboard?.writeText(n.path!) })
+  if (canRename(n)) out.push({ label: 'Rename…', icon: 'edit', key: 'F2', run: () => ask('rename', n) })
+  if (canExclude(n)) out.push({ label: 'Exclude From Project', icon: 'remove', run: () => ask('exclude', n) })
+  if (canDelete(n)) out.push({ label: 'Delete', icon: 'trash', key: 'Del', danger: true, run: () => ask('delete', n) })
+  const path = n.path ?? n.place?.dir
+  if (path) out.push({ label: 'Copy Path', icon: 'copy', run: () => navigator.clipboard?.writeText(path) })
   if (n.kind === 'solution') out.push({ label: 'Collapse All', icon: 'collapse-all', run: collapseAll })
   return out
 }
@@ -222,6 +236,152 @@ function openMenu(n: Node, e: MouseEvent) {
 function choose(entry: MenuEntry) {
   menu.value = null
   if (entry.enabled !== false) void entry.run()
+}
+
+// The bar over the tree that asks for a name, or a yes.
+type Asking = 'file' | 'folder' | 'rename' | 'delete' | 'exclude'
+const asking = ref<{ kind: Asking; node: Node; value: string } | null>(null)
+const askInput = ref<HTMLInputElement>()
+const askError = computed(() => (asking.value && naming(asking.value.kind) && asking.value.value ? validName(asking.value.value) : ''))
+
+function naming(kind: Asking): boolean {
+  return kind === 'file' || kind === 'folder' || kind === 'rename'
+}
+
+// ask asks in the editor's own box and question, as its Explorer does
+// (BMEditor 0.1.13), else in the bar over the tree.
+async function ask(kind: Asking, node: Node) {
+  const value = kind === 'rename' ? node.label.split('/').pop()! : ''
+  const ui = api.ui
+  if (naming(kind) && ui.prompt) {
+    let name = await ui.prompt({ title: askText({ kind, node }), placeholder: kind === 'folder' ? `${folderWord(node).toLowerCase()} name` : 'file name, e.g. main.cpp', value })
+    while (name !== null && name.trim() && validName(name.trim())) {
+      api.ui.toast('error', validName(name.trim()))
+      name = await ui.prompt({ title: askText({ kind, node }), value: name })
+    }
+    if (name?.trim()) await act({ kind, node, value: name.trim() })
+    return
+  }
+  if (!naming(kind) && ui.ask) {
+    const yes = kind === 'exclude' ? 'Exclude' : 'Delete'
+    const choice = await ui.ask({ title: askText({ kind, node }), message: askDetail(node), actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'yes', label: yes, primary: true }] })
+    if (choice === 'yes') await act({ kind, node, value: '' })
+    return
+  }
+  asking.value = { kind, node, value }
+  await nextTick()
+  const input = askInput.value
+  if (!input) return
+  input.focus()
+  // The name without its extension selected, as Visual Studio does.
+  const dot = value.lastIndexOf('.')
+  input.setSelectionRange(0, kind === 'rename' && dot > 0 && node.kind === 'file' ? dot : value.length)
+}
+
+// askDetail is what a Delete takes, as the editor's question lists it.
+function askDetail(n: Node): string[] {
+  const p = n.place
+  const path = p?.path ?? p?.dir
+  const root = store.workspace?.root ?? ''
+  return path ? [path.startsWith(root) ? path.slice(root.length).replace(/^[\\/]/, '') : path] : []
+}
+
+function askText(a: { kind: Asking; node: Node }): string {
+  const name = a.node.label
+  switch (a.kind) {
+    case 'file':
+      return `New file in ${name}`
+    case 'folder':
+      return `New ${folderWord(a.node).toLowerCase()} in ${name}`
+    case 'rename':
+      return api.ui.prompt ? `Rename ${name}` : `Rename ${name} to`
+    case 'exclude':
+      return `Take ${name} out of its project? The file stays on disk.`
+  }
+  const p = a.node.place
+  if (p?.kind === 'filter' && p.filter && !p.linked) return `Take the filter ${name} and its files out of the project? The files stay on disk.`
+  return `Delete ${name}${p?.kind === 'filter' ? ' and everything in it' : ''}?`
+}
+
+async function answer() {
+  const a = asking.value
+  if (!a) return
+  const name = a.value.trim()
+  if (naming(a.kind) && (!name || validName(name))) return
+  asking.value = null
+  await act({ ...a, value: name })
+}
+
+async function act(a: { kind: Asking; node: Node; value: string }) {
+  const place = a.node.place
+  if (!place) return
+  const name = a.value
+  if (a.kind === 'file') {
+    open.add(a.node.id)
+    await newFile(place, name)
+  } else if (a.kind === 'folder') {
+    open.add(a.node.id)
+    await newFolder(place, name)
+  } else if (a.kind === 'rename') {
+    if (name !== a.node.label.split('/').pop()) await rename(place, name)
+  } else await remove([place], a.kind === 'exclude')
+}
+
+// Keys on the tree: F2 renames the selected row and Delete deletes it.
+function onTreeKey(e: KeyboardEvent) {
+  const n = selectedNode.value
+  if (!n || asking.value || selected.value !== n.id) return
+  if (e.key === 'F2' && canRename(n)) void ask('rename', n)
+  else if (e.key === 'Delete' && canDelete(n)) void ask('delete', n)
+  else return
+  e.preventDefault()
+}
+
+// Drag and drop: a file, folder or filter onto a folder, filter or
+// project.
+const dragging = shallowRef<Node | null>(null)
+const dropOn = ref('')
+
+function onDragStart(n: Node, e: DragEvent) {
+  if (!n.place || n.place.kind === 'project') return e.preventDefault()
+  dragging.value = n
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', n.path ?? n.place.dir ?? n.label)
+  }
+}
+
+function onDragOver(r: Row, e: DragEvent) {
+  const from = dragging.value
+  if (!from || !canDrop(from, r.node) || parentOf(from) === r.node.id) {
+    dropOn.value = ''
+    return
+  }
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dropOn.value = r.node.id
+}
+
+async function onDrop(r: Row) {
+  const from = dragging.value
+  dragging.value = null
+  dropOn.value = ''
+  if (!from?.place || !r.node.place || !canDrop(from, r.node)) return
+  open.add(r.node.id)
+  await move([from.place], r.node.place)
+}
+
+function onDragEnd() {
+  dragging.value = null
+  dropOn.value = ''
+}
+
+// parentOf is the id of the row above n's in the tree.
+function parentOf(n: Node): string {
+  const rows = loaded.value
+  const i = rows.findIndex((r) => r.node.id === n.id)
+  for (let k = i - 1; k >= 0; k--) if (rows[k].depth < rows[i].depth) return rows[k].node.id
+  return ''
 }
 
 function closeMenu() {
@@ -245,7 +405,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey, true)
 })
 
-defineExpose({ entries, menu, open, rows: loaded })
+defineExpose({ entries, menu, open, rows: loaded, asking, answer })
 </script>
 
 <template>
@@ -271,7 +431,17 @@ defineExpose({ entries, menu, open, rows: loaded })
       <button @click="api.ui.openSettings()">Settings</button>
     </div>
 
-    <div ref="treeEl" class="tree" role="tree" @scroll="onScroll">
+    <form v-if="asking" class="ask" @submit.prevent="answer">
+      <span class="where" :title="askText(asking)">{{ askText(asking) }}</span>
+      <template v-if="naming(asking.kind)">
+        <input ref="askInput" v-model="asking.value" placeholder="Name" spellcheck="false" :class="{ bad: askError }" :title="askError" @keydown.esc="asking = null" />
+        <button type="submit" class="primary" :disabled="!asking.value.trim() || !!askError">{{ asking.kind === 'rename' ? 'Rename' : 'Create' }}</button>
+      </template>
+      <button v-else type="submit" class="primary danger">{{ asking.kind === 'exclude' ? 'Exclude' : 'Delete' }}</button>
+      <button type="button" @click="asking = null">Cancel</button>
+    </form>
+
+    <div ref="treeEl" class="tree" role="tree" tabindex="0" @scroll="onScroll" @keydown="onTreeKey">
       <p v-if="!store.workspace" class="empty">{{ store.loading ? 'Reading the project…' : store.error || 'No C or C++ project here.' }}</p>
       <template v-else>
         <div :style="{ height: range.from * ROW + 'px' }" />
@@ -281,11 +451,17 @@ defineExpose({ entries, menu, open, rows: loaded })
           class="row"
           role="treeitem"
           :aria-expanded="expandable(r.node) ? r.open : undefined"
-          :class="[r.node.kind, { selected: selected === r.node.id, startup: startup(r.node) }]"
+          :class="[r.node.kind, { selected: selected === r.node.id, startup: startup(r.node), drop: dropOn === r.node.id }]"
           :style="{ paddingLeft: 6 + r.depth * 14 + 'px' }"
           :title="r.node.title || r.node.path || r.node.label"
           @click="click(r.node)"
+          :draggable="!!r.node.place && r.node.place.kind !== 'project'"
           @contextmenu.prevent.stop="openMenu(r.node, $event)"
+          @dragstart="onDragStart(r.node, $event)"
+          @dragover="onDragOver(r, $event)"
+          @dragleave="dropOn === r.node.id && (dropOn = '')"
+          @drop.prevent="onDrop(r)"
+          @dragend="onDragEnd"
         >
           <i class="chevron codicon" :class="expandable(r.node) ? (r.open ? 'codicon-chevron-down' : 'codicon-chevron-right') : ''" />
           <img v-if="r.node.image" class="icon" :src="api.base + r.node.image" alt="" />
@@ -300,8 +476,8 @@ defineExpose({ entries, menu, open, rows: loaded })
     <Properties v-if="store.ui.selected?.project" :item="store.ui.selected" />
 
     <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop>
-      <button v-for="e in entries(menu.node)" :key="e.label" role="menuitem" :disabled="e.enabled === false" @click="choose(e)">
-        <i class="codicon" :class="'codicon-' + e.icon" />{{ e.label }}
+      <button v-for="e in entries(menu.node)" :key="e.label" role="menuitem" :class="{ danger: e.danger }" :disabled="e.enabled === false" @click="choose(e)">
+        <i class="codicon" :class="'codicon-' + e.icon" />{{ e.label }}<span v-if="e.key" class="key">{{ e.key }}</span>
       </button>
     </div>
   </div>
@@ -467,5 +643,50 @@ defineExpose({ entries, menu, open, rows: loaded })
   padding: 5px 9px;
   color: var(--text);
   text-align: left;
+}
+.bmx-c-explorer .menu button.danger:hover:not(:disabled) {
+  color: var(--error, #e06c75);
+}
+.bmx-c-explorer .menu .key {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--text-faint);
+}
+.bmx-c-explorer .tree:focus {
+  outline: none;
+}
+.bmx-c-explorer .row.drop {
+  background: var(--bg-active);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+.bmx-c-explorer .ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 8px 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.bmx-c-explorer .ask .where {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.bmx-c-explorer .ask input {
+  flex: 1;
+  width: 0;
+  min-width: 60px;
+}
+.bmx-c-explorer .ask input.bad {
+  border-color: var(--error, #e06c75);
+}
+.bmx-c-explorer button.primary.danger {
+  background: var(--error, #e06c75);
 }
 </style>

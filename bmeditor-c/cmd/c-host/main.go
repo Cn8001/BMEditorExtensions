@@ -256,4 +256,5 @@ func register(s *host.Server, st *state) {
 
 	registerJobs(s, st)
 	registerTools(s, st)
+	registerFiles(s, st)
 }

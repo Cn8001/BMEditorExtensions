@@ -75,7 +75,8 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 	if errors.Is(err, ErrNoReply) {
 		// Not configured yet: the files are shown as a folder until it is.
 		ws.State = "unconfigured"
-		project := &model.Item{Kind: model.KindProject, Name: ws.Name, Path: filepath.Join(root, "CMakeLists.txt"), Children: model.FileTree(root, model.Sources(root, 20000))}
+		files, empty := model.Scan(root, 20000)
+		project := &model.Item{Kind: model.KindProject, Name: ws.Name, Path: filepath.Join(root, "CMakeLists.txt"), Dir: root, Children: model.FileTree(root, files, empty...)}
 		ws.Solution = &model.Solution{Name: ws.Name, Items: []*model.Item{project}}
 		return ws, nil
 	}
@@ -108,7 +109,7 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 			}
 			break
 		}
-		ws.Solution.Items = append(ws.Solution.Items, &model.Item{Kind: model.KindProject, Name: t.Name, Path: t.Dir, Project: info, Children: model.FileTree(root, files)})
+		ws.Solution.Items = append(ws.Solution.Items, &model.Item{Kind: model.KindProject, Name: t.Name, Path: t.Dir, Dir: root, Project: info, Children: model.FileTree(root, files)})
 		runnable := t.Type == "EXECUTABLE"
 		target := model.Target{ID: t.Name, Name: t.Name, Runnable: runnable}
 		if len(t.Artifacts) > 0 {

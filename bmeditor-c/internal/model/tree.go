@@ -2,6 +2,7 @@ package model
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -31,6 +32,13 @@ func Skipped(name string) bool {
 // Sources are the files under root the Explorer shows, by absolute path,
 // at most limit of them (0 for no limit).
 func Sources(root string, limit int) []string {
+	files, _ := Scan(root, limit)
+	return files
+}
+
+// Scan is Sources, and the empty folders under root: a folder New Folder
+// just made shows before it has a file.
+func Scan(root string, limit int) (files, empty []string) {
 	var out []string
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -39,6 +47,11 @@ func Sources(root string, limit int) []string {
 		if d.IsDir() {
 			if path != root && Skipped(d.Name()) {
 				return filepath.SkipDir
+			}
+			if path != root {
+				if entries, err := os.ReadDir(path); err == nil && len(entries) == 0 {
+					empty = append(empty, path)
+				}
 			}
 			return nil
 		}
@@ -52,13 +65,13 @@ func Sources(root string, limit int) []string {
 		return nil
 	})
 	sort.Strings(out)
-	return out
+	return out, empty
 }
 
 // FileTree puts files under root in folders, as the Solution Explorer shows
 // a project without filters: folders first, each by name. A file outside
-// root goes under External.
-func FileTree(root string, files []string) []*Item {
+// root goes under External. empty are folders to show without files.
+func FileTree(root string, files []string, empty ...string) []*Item {
 	top := &Item{}
 	folders := map[string]*Item{"": top}
 	var folder func(rel string) *Item
@@ -71,12 +84,14 @@ func FileTree(root string, files []string) []*Item {
 			parent, name = rel[:i], rel[i+1:]
 		}
 		f := &Item{Kind: KindFilter, Name: name}
+		f.Dir = filepath.Join(root, filepath.FromSlash(rel))
 		folders[rel] = f
 		up := folder(parent)
 		up.Children = append(up.Children, f)
 		return f
 	}
 	seen := map[string]bool{}
+	outside := false
 	for _, path := range files {
 		key := strings.ToLower(filepath.Clean(path))
 		if seen[key] {
@@ -86,12 +101,20 @@ func FileTree(root string, files []string) []*Item {
 		rel, err := filepath.Rel(root, filepath.Dir(path))
 		where := filepath.ToSlash(rel)
 		if err != nil || strings.HasPrefix(where, "..") {
-			where = "External"
+			where, outside = "External", true
 		} else if where == "." {
 			where = ""
 		}
 		f := folder(where)
 		f.Children = append(f.Children, &Item{Kind: KindFile, Name: filepath.Base(path), Path: path})
+	}
+	if outside {
+		folders["External"].Dir = "" // files from anywhere: not a folder
+	}
+	for _, dir := range empty {
+		if rel, err := filepath.Rel(root, dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+			folder(filepath.ToSlash(rel))
+		}
 	}
 	SortItems(top.Children)
 	return top.Children
