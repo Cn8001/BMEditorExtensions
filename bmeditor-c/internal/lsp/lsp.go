@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,6 +66,7 @@ func Run() error {
 	}
 	s := settings.Load(data, root)
 	o.inactive = s.InactiveRegions
+	o.userLimit = slices.ContainsFunc(s.ClangdArgs, func(a string) bool { return flag(a) == "limit-results" })
 	o.launch = launch
 	// The database is written meanwhile when the backend has not yet: the
 	// editor waits only seconds for clangd's answer, and reading a solution

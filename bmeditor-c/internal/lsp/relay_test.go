@@ -52,6 +52,7 @@ func fakeClangd() {
 			ContentChanges []struct {
 				Text string `json:"text"`
 			} `json:"contentChanges"`
+			Limit *int `json:"limit"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
 		switch m.Method {
@@ -70,6 +71,14 @@ func fakeClangd() {
 			uri := p.TextDocument.URI
 			reply(m.ID, map[string]any{"pid": os.Getpid(), "text": texts[uri], "version": versions[uri], "answers": answers, "open": len(texts)})
 		case "textDocument/completion":
+			if p.Limit != nil { // the limit asked for, and more names than the editor gets
+				items := []string{fmt.Sprintf(`{"label":"Draw_limit","kind":6,"detail":"%d","sortText":"0"}`, *p.Limit)}
+				for i := range 150 {
+					items = append(items, fmt.Sprintf(`{"label":"Draw%03d","kind":3,"detail":"void","sortText":"1%03d"}`, i, i))
+				}
+				_ = out.Write([]byte(`{"jsonrpc":"2.0","id":` + string(m.ID) + `,"result":{"isIncomplete":false,"items":[` + strings.Join(items, ",") + `]}}`))
+				break
+			}
 			_ = out.Write([]byte(`{"jsonrpc":"2.0","id":` + string(m.ID) + `,"result":{"isIncomplete":false,"items":[` +
 				`{"label":"Actor.h\"","kind":17,"insertText":"Actor.h\""},{"label":"Components/","kind":17,"insertText":"Components/"},` +
 				`{"label":"vector>","kind":17},{"label":"x","kind":6,"detail":"int","insertText":"x"}]}}`))
@@ -561,6 +570,40 @@ func TestServe_IncludeNamesReadAsVisualStudios(t *testing.T) {
 	want := `Actor.h|17|header|Actor.h" Components/|19|folder|Components/ vector|17|header|vector> x|6|int|x`
 	if strings.Join(shown, " ") != want {
 		t.Fatalf("items\n%s\nwant\n%s", strings.Join(shown, " "), want)
+	}
+}
+
+func TestServe_CompletionAsksClangdForMoreAndKeepsTheBest(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		o    options
+		want string
+	}{
+		{"its own limit", options{launch: fake}, "limit 500, 100 items"},
+		{"the user's --limit-results", options{launch: fake, userLimit: true}, "no limit, 4 items"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			e := openWith(t, c.o, initialize)
+			e.start()
+			e.send(didOpen("file:///w/a.cpp", "cpp", "  Dra"))
+
+			// Act
+			got, _ := e.await2(2, `{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///w/a.cpp"},"position":{"line":0,"character":5}}}`)
+
+			// Assert
+			list := result(t, got)
+			items := list["items"].([]any)
+			limit := "no limit"
+			for _, it := range items {
+				if i := it.(map[string]any); i["label"] == "Draw_limit" {
+					limit = "limit " + fmt.Sprint(i["detail"])
+				}
+			}
+			if s := fmt.Sprintf("%s, %d items", limit, len(items)); s != c.want || list["isIncomplete"] != (len(items) == 100) {
+				t.Fatalf("%s, incomplete %v; want %s", s, list["isIncomplete"], c.want)
+			}
+		})
 	}
 }
 

@@ -52,21 +52,28 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // name the word already is (see relevance), so a name nearly typed out comes
 // first, and a variable of the function, which clangd scores far higher,
 // stays on top.
-func tidyCompletion(body []byte, word string) []byte {
+//
+// keep, when above 0, is how many items the editor gets: the relay asked
+// clangd for more (see completionLimit), and the best of them by match and
+// rank are kept.
+func tidyCompletion(body []byte, word string, keep int) []byte {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var m map[string]any
 	if dec.Decode(&m) != nil {
 		return body
 	}
-	var items []any
+	var list map[string]any
 	switch r := m["result"].(type) {
 	case []any:
-		items = r
+		list = map[string]any{"items": r}
+		m["result"] = list
 	case map[string]any:
-		items, _ = r["items"].([]any)
+		list = r
+	default:
+		return body
 	}
-	changed := false
+	items, _ := list["items"].([]any)
 	types := map[string]string{} // a type's sortText, by name
 	for _, it := range items {
 		item, ok := it.(map[string]any)
@@ -80,7 +87,6 @@ func tidyCompletion(body []byte, word string) []byte {
 			}
 			sort = relevance(sort, nameOf(item), word)
 			item["sortText"] = group + sort
-			changed = true
 			if isKind(item["kind"], kindClass, kindStruct) {
 				types[nameOf(item)] = group + sort
 			}
@@ -91,7 +97,6 @@ func tidyCompletion(body []byte, word string) []byte {
 			if isKind(item["kind"], kindText) {
 				item["kind"] = kindConstant
 			}
-			changed = true
 		}
 		if !isFile(item["kind"]) {
 			continue
@@ -113,7 +118,6 @@ func tidyCompletion(body []byte, word string) []byte {
 		} else {
 			setDetail(item, "file")
 		}
-		changed = true
 	}
 	// In an expression clangd offers a class and each of its constructors,
 	// all named FString, and its ranking may put a constructor first: Enter
@@ -129,14 +133,86 @@ func tidyCompletion(body []byte, word string) []byte {
 			item["sortText"] = sort + "~" + own // clangd's order among them
 		}
 	}
-	if !changed {
-		return body
+	if keep > 0 && len(items) > keep {
+		list["items"] = best(items, word, keep)
+		list["isIncomplete"] = true
 	}
 	out, err := json.Marshal(m)
 	if err != nil {
 		return body
 	}
 	return out
+}
+
+// completionLimit is how many items to ask clangd for, for word: 0 leaves
+// clangd's own limit, 100. clangd takes that many names from its index by
+// the index's rough rank before it ranks them: in an actor's Tick,
+// DrawDebug filled the hundred with FRigUnit_DrawDebug... structs and
+// UDrawDebugLibrary, and DrawDebugSphere, which clangd ranks 15th, was not
+// among them; Get had no GetWorld. A longer word matches fewer names, so it
+// may ask for more: clangd took 80ms for a hundred, 140ms for 500 and
+// 210ms for 1000 in Unreal's engine.
+func completionLimit(word string) int {
+	switch {
+	case len(word) < 2:
+		return 0
+	case len(word) < 4:
+		return 500
+	}
+	return 1000
+}
+
+// withLimit is a completion request asking clangd for limit items.
+func withLimit(body []byte, limit int) []byte {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(body, &m) != nil {
+		return body
+	}
+	var p map[string]json.RawMessage
+	if json.Unmarshal(m["params"], &p) != nil || p == nil {
+		return body
+	}
+	p["limit"] = json.RawMessage(strconv.Itoa(limit))
+	params, err := json.Marshal(p)
+	if err != nil {
+		return body
+	}
+	m["params"] = params
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// best are the keep items the editor shows first: those that start with
+// word, in its case and then in any case, then the rest, each by sortText,
+// as the editor orders them.
+func best(items []any, word string, keep int) []any {
+	match := func(it any) int {
+		item, _ := it.(map[string]any)
+		name := nameOf(item)
+		switch {
+		case strings.HasPrefix(name, word):
+			return 0
+		case strings.HasPrefix(strings.ToLower(name), strings.ToLower(word)):
+			return 1
+		}
+		return 2
+	}
+	sortOf := func(it any) string {
+		item, _ := it.(map[string]any)
+		s, _ := item["sortText"].(string)
+		return s
+	}
+	sorted := slices.Clone(items)
+	slices.SortStableFunc(sorted, func(a, b any) int {
+		if c := match(a) - match(b); c != 0 {
+			return c
+		}
+		return strings.Compare(sortOf(a), sortOf(b))
+	})
+	return sorted[:keep]
 }
 
 // relevance weighs clangd's score, which heads its sortText (the negated

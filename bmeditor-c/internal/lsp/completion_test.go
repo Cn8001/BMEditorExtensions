@@ -25,7 +25,7 @@ func TestTidyCompletion_TheProjectsNamesBeforeTheSystems(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body, ""), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, "", 0), &m); err != nil {
 		t.Fatal(err)
 	}
 	items := m.Result.Items
@@ -57,7 +57,7 @@ func TestTidyCompletion_ATypeBeforeItsConstructors(t *testing.T) {
 		{"label":"FVector(double)","filterText":"FVector","kind":4,"sortText":"3f000000FVector"}]}}`)
 
 	// Act
-	got := sortedLabels(t, tidyCompletion(body, ""))
+	got := sortedLabels(t, tidyCompletion(body, "", 0))
 
 	// Assert: FVector has no class in the list, so its constructor keeps
 	// its place.
@@ -152,7 +152,7 @@ func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
 			} `json:"items"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(tidyCompletion(body, ""), &m); err != nil {
+	if err := json.Unmarshal(tidyCompletion(body, "", 0), &m); err != nil {
 		t.Fatal(err)
 	}
 
@@ -176,7 +176,7 @@ func TestTidyCompletion_WhatIsNearlyTypedOutComesFirst(t *testing.T) {
 		{"label":"ue_local_count","kind":6,"detail":"int","sortText":"3f84bcc1ue_local_count"}]}}`)
 
 	// Act
-	got := sortedLabels(t, tidyCompletion(body, "UE_LO"))
+	got := sortedLabels(t, tidyCompletion(body, "UE_LO", 0))
 
 	// Assert: UE_LOG first after the variable; the other two weigh about
 	// the same (0.527 and 0.523).
@@ -193,7 +193,7 @@ func TestTidyCompletion_ClangdsOrderWithoutAWord(t *testing.T) {
 		{"label":"cos(double x)","filterText":"cos","kind":3,"detail":"double","sortText":"3f100000cos"}]}}`)
 
 	for _, word := range []string{"", "c"} {
-		if got := sortedLabels(t, tidyCompletion(body, word)); got != "char cos(double x)" {
+		if got := sortedLabels(t, tidyCompletion(body, word, 0)); got != "char cos(double x)" {
 			t.Errorf("word %q: %s", word, got)
 		}
 	}
@@ -215,5 +215,66 @@ func TestTypedWord(t *testing.T) {
 		if got := typedWord(line); got != want {
 			t.Errorf("typedWord(%q) = %q, want %q", line, got, want)
 		}
+	}
+}
+
+func TestTidyCompletion_KeepsTheBestOfAWiderList(t *testing.T) {
+	// Arrange: clangd's sortTexts for DrawDebug in an actor's Tick. Names
+	// that only hold the word rank above DrawDebugSphere.
+	body := []byte(`{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[
+		{"label":"FRigUnit_DrawDebugCircleTick","kind":22,"sortText":"413d2a19FRigUnit_DrawDebugCircleTick"},
+		{"label":"UDrawDebugLibrary","kind":7,"sortText":"415f8051UDrawDebugLibrary"},
+		{"label":"EDrawDebugSceneDepthPriorityGroup","kind":13,"sortText":"40d1cb8fEDrawDebugSceneDepthPriorityGroup"},
+		{"label":"drawdebug_impl()","filterText":"drawdebug_impl","kind":3,"detail":"void","sortText":"41500000drawdebug_impl"},
+		{"label":"DrawDebugSphere(const UWorld *InWorld)","filterText":"DrawDebugSphere","kind":3,"detail":"void","sortText":"411cfe6dDrawDebugSphere"},
+		{"label":"DrawDebugComponents()","filterText":"DrawDebugComponents","kind":2,"detail":"void","sortText":"40641e66DrawDebugComponents"}]}}`)
+
+	// Act
+	var m struct {
+		Result struct {
+			IsIncomplete bool `json:"isIncomplete"`
+			Items        []struct {
+				FilterText string `json:"filterText"`
+			} `json:"items"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(tidyCompletion(body, "DrawDebug", 3), &m); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert: what starts with the word first, in its case first; the
+	// editor is told there is more.
+	var got []string
+	for _, it := range m.Result.Items {
+		got = append(got, it.FilterText)
+	}
+	if strings.Join(got, " ") != "DrawDebugComponents DrawDebugSphere drawdebug_impl" || !m.Result.IsIncomplete {
+		t.Fatalf("kept %q, incomplete %v", got, m.Result.IsIncomplete)
+	}
+}
+
+func TestCompletionLimit(t *testing.T) {
+	for word, want := range map[string]int{"": 0, "D": 0, "Dr": 500, "UE_": 500, "Draw": 1000, "DrawDebug": 1000} {
+		if got := completionLimit(word); got != want {
+			t.Errorf("completionLimit(%q) = %d, want %d", word, got, want)
+		}
+	}
+}
+
+func TestWithLimit(t *testing.T) {
+	body := []byte(`{"jsonrpc":"2.0","id":7,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///w/a.cpp"},"position":{"line":1,"character":4}}}`)
+
+	var m struct {
+		ID     int `json:"id"`
+		Params struct {
+			Position struct{ Line, Character int } `json:"position"`
+			Limit    int                           `json:"limit"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(withLimit(body, 500), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.ID != 7 || m.Params.Limit != 500 || m.Params.Position.Line != 1 || m.Params.Position.Character != 4 {
+		t.Fatalf("became %+v", m)
 	}
 }

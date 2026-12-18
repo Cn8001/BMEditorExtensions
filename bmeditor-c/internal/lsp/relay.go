@@ -28,6 +28,7 @@ const (
 	requestFailed   = -32803
 	crashLimit      = 3 // restarts after a crash within crashWindow
 	crashWindow     = 3 * time.Minute
+	editorLimit     = 100 // the items a completion shows, as clangd's default limit
 )
 
 type options struct {
@@ -43,6 +44,9 @@ type options struct {
 	prepare func() bool
 	// parseAfter is how long a parse runs before the status bar shows it.
 	parseAfter time.Duration
+	// userLimit is set when the user's clangd arguments give
+	// --limit-results: completion asks for no other limit.
+	userLimit bool
 }
 
 // message is any JSON-RPC message, read as far as routing needs.
@@ -84,7 +88,7 @@ type relay struct {
 	inited       []byte // the editor's initialized notification
 	docs         docs
 	pending      map[string]json.RawMessage // the editor's requests clangd owes an answer, by id
-	completing   map[string]string          // which of them are completions: the word typed at each
+	completing   map[string]completion      // which of them are completions
 	refreshes    bool                       // the editor asks for semantic tokens again when told to
 	refreshed    int                        // refresh requests sent
 	asks         map[string]bool            // clangd's requests the editor owes an answer
@@ -105,10 +109,16 @@ type relay struct {
 
 func key(id json.RawMessage) string { return string(id) }
 
+// completion is a completion request clangd owes an answer.
+type completion struct {
+	word string // typed so far
+	keep int    // how many items the editor gets; 0 is all
+}
+
 // serve relays until the editor's input ends or clangd exits after the
 // editor's exit. first is the editor's initialize request.
 func serve(in *bufio.Reader, out *frame.Writer, first []byte, o options) error {
-	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]string{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
+	r := &relay{out: out, o: o, docs: docs{}, pending: map[string]json.RawMessage{}, completing: map[string]completion{}, asks: map[string]bool{}, parsing: map[string]bool{}, pendingParse: map[string]int{}, parseStates: map[string]string{}, set: make(chan struct{}), done: make(chan struct{})}
 	r.init = rewrite(first, o.inactive)
 	r.refreshes = refreshes(first)
 	r.gen = 1
@@ -261,7 +271,11 @@ func (r *relay) fromEditor(body []byte) {
 		}
 		r.pending[key(m.ID)] = m.ID
 		if m.Method == "textDocument/completion" {
-			r.completing[key(m.ID)] = typedWord(line)
+			c := completion{word: typedWord(line)}
+			if n := completionLimit(c.word); n > 0 && !r.o.userLimit {
+				body, c.keep = withLimit(body, n), editorLimit
+			}
+			r.completing[key(m.ID)] = c
 		}
 	default: // a notification
 		if m.Method == "textDocument/didClose" {
@@ -313,9 +327,9 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 			return
 		}
 		delete(r.pending, key(m.ID))
-		if word, ok := r.completing[key(m.ID)]; ok {
+		if c, ok := r.completing[key(m.ID)]; ok {
 			delete(r.completing, key(m.ID))
-			body = tidyCompletion(body, word)
+			body = tidyCompletion(body, c.word, c.keep)
 		}
 	case m.ID != nil:
 		r.asks[key(m.ID)] = true
@@ -493,7 +507,7 @@ func (r *relay) restart() {
 	for _, id := range r.pending {
 		r.fail(id, contentModified, "clangd restarted")
 	}
-	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]string{}, map[string]bool{}, nil
+	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]completion{}, map[string]bool{}, nil
 	r.endParses() // the new clangd says again what it parses
 	for _, d := range r.docs {
 		d.parsed = false // the new clangd parses them again
@@ -574,7 +588,7 @@ func (r *relay) die(why string) {
 	for _, id := range r.pending {
 		r.fail(id, requestFailed, why)
 	}
-	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]string{}, nil
+	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]completion{}, nil
 	r.endParses()
 	show, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "window/showMessage", "params": map[string]any{"type": 1, "message": why}})
 	_ = r.out.Write(show)
