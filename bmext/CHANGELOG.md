@@ -5,9 +5,7 @@ manager, the SDKs and bmx. The version is in VERSION; its section here
 becomes the notes of its release (scripts/release-bmext.sh), and a version
 is released only when it has one.
 
-## Unreleased
-
-Released with BMEditor 0.2.0, as one version.
+## 0.3.3
 
 - `ui.prompt` and `ui.ask`: the box the editor's Explorer asks a name in,
   and its question with buttons, for an extension's own New, Rename and
