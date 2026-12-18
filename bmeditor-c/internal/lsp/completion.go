@@ -18,6 +18,7 @@ const (
 	kindClass       = 7
 	kindFile        = 17
 	kindFolder      = 19
+	kindConstant    = 21
 	kindStruct      = 22
 )
 
@@ -40,7 +41,9 @@ var headerExts = map[string]bool{".h": true, ".hh": true, ".hpp": true, ".hxx": 
 // sent it.
 //
 // A macro has no detail either, and clangd gives it the kind of a function
-// (UE_LOG) or of text (PLATFORM_WINDOWS): it says macro.
+// (UE_LOG) or of text (PLATFORM_WINDOWS): it says macro. One without
+// parameters is a constant, so it does not look like a plain word or like
+// UE_LOG.
 //
 // word is the name typed so far. clangd's ranking puts long names it has
 // little reason for above the one meant: for UE_LO it put
@@ -85,6 +88,9 @@ func tidyCompletion(body []byte, word string) []byte {
 		if d, _ := item["detail"].(string); d == "" && isKind(item["kind"], kindText, kindFunction) {
 			// A macro: clangd gives every function its return type.
 			item["detail"] = "macro"
+			if isKind(item["kind"], kindText) {
+				item["kind"] = kindConstant
+			}
 			changed = true
 		}
 		if !isFile(item["kind"]) {

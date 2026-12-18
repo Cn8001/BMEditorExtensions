@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -147,6 +148,7 @@ func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
 			Items []struct {
 				Label  string `json:"label"`
 				Detail string `json:"detail"`
+				Kind   int    `json:"kind"`
 			} `json:"items"`
 		} `json:"result"`
 	}
@@ -154,13 +156,13 @@ func TestTidyCompletion_MacrosSayMacro(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Assert
+	// Assert: PLATFORM_WINDOWS is a constant, UE_LOG stays a function.
 	var got []string
 	for _, it := range m.Result.Items {
-		got = append(got, it.Detail)
+		got = append(got, fmt.Sprintf("%s %d", it.Detail, it.Kind))
 	}
-	if strings.Join(got, ",") != "macro,macro,void" {
-		t.Fatalf("details: %q", got)
+	if strings.Join(got, ",") != "macro 3,macro 21,void 3" {
+		t.Fatalf("details and kinds: %q", got)
 	}
 }
 
