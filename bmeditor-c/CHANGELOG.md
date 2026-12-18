@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.2.9
+
+- The Solution Explorer makes, renames, deletes and moves files, as the
+  editor's Explorer does: New File, New Folder, Rename (F2) and Delete
+  (Del) on a right click, and a file or folder dragged onto another
+  folder moves there. Tabs on a renamed or moved file follow it, and a
+  deleted file's tab closes. BMEditor 0.2.0 asks for the name, and asks
+  before a Delete, in its own box; an older one asks over the tree.
+- In a Visual Studio project the .vcxproj and .vcxproj.filters change as
+  Visual Studio changes them, and nothing else in them does: their line
+  ends, indentation and order stay.
+  - A new `.cpp` goes in as `ClCompile` and a header as `ClInclude`, in
+    the filter it was made in, and on disk beside that filter's files.
+  - New Filter makes a filter. A file dragged onto another filter changes
+    filter and stays where it is on disk.
+  - Deleting a filter takes it and its files out of the project, as
+    Visual Studio's Remove does; the files stay on disk. Exclude From
+    Project does that for one file.
+  - Unreal Engine's filters are its folders: renaming or moving one does
+    the same to the folder, and the project files follow.
+- A CMake target lists its files in CMakeLists.txt, so a new file is made
+  and opened, and the Solution Explorer says to add it there.
+- A folder with no files yet shows in the Solution Explorer of a CMake,
+  Makefile or plain folder project, so New Folder is seen at once.
+- `#include "CoreMin` with the quote the editor closed became
+  `CoreMinimal.h""` on a pick: the closing quote or bracket is no longer
+  inserted when the line has it already.
+- Nothing is offered after `#pragma`, `#error` or `#warning`: clangd has
+  nothing for a pragma, and in a file it had not read yet `#pragma once`
+  offered `std::once_flag`.
+- In a macro's call the signature tooltip shows the macro's parameters.
+  clangd has no signature help for a macro, and in `DRAW_Vector(` it
+  showed `DrawDebugLine`'s, the call the macro's body makes with the
+  argument. clangd's hover says what the name is.
+- A long configuration name no longer pushes the Solution Explorer's
+  buttons to the next line.
+
 ## 0.2.8
 
 - A name clangd ranks high is no longer missing from the list. clangd
