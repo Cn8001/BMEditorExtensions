@@ -9,7 +9,8 @@
 - A class comes before its constructors in the list: in an expression
   clangd offers `FString` and each of its constructors, and could rank a
   constructor first.
-- Macros say macro in the list.
+- Macros say macro in the list, and one without parameters
+  (`PLATFORM_WINDOWS`) shows as a constant, not as a plain word.
 - A name nearly typed out comes first. clangd put
   `UE_LOG_EXPAND_IS_FATAL_SetColor` above `UE_LOG` for `UE_LO`, and twelve
   `TEXTURE..._API` macros above `TEXT`; its score is now weighed by how
