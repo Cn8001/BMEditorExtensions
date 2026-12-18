@@ -12,9 +12,11 @@ C# in BMEditor, made for Unity projects and UPM packages.
   filter. Click a file to open it. Next to a folder, New Script makes a
   MonoBehaviour, ScriptableObject, Custom Editor, Editor Window, class,
   interface, struct, enum or NUnit test, in the namespace of its assembly.
-  A right click renames, deletes or makes a folder, an asset's .meta going
-  along. Track Active Item selects the open file. In a Unity project only
-  the project's own projects show; the package button
+  A right click makes a file or a folder, renames or deletes, F2 and
+  Delete do the same on the selected row, and a file or folder dragged
+  onto another folder moves there; an asset's .meta goes along, and the
+  open tabs follow. Track Active Item selects the open file. In a Unity
+  project only the project's own projects show; the package button
   shows those of packages too, and the Explorer leaves out the .csproj, .sln
   and .meta files Unity writes.
 - **Assembly graph** (the Explorer's Assemblies view): every `.asmdef` and what it

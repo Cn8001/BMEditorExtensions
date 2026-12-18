@@ -1,1 +1,3 @@
-export default { test: { include: ['frontend/**/*.test.ts'] } }
+import vue from '@vitejs/plugin-vue'
+
+export default { plugins: [vue()], test: { environment: 'happy-dom', include: ['frontend/**/*.test.ts'] } }

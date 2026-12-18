@@ -106,24 +106,28 @@ function projectChildren(id: string, p: Project, sep: string): Node[] {
   const root: Node = { id, label: p.name, icon: 'project', kind: 'project', dir, path: p.path, project: p, title: [p.name, p.targetFramework, p.sdk ? 'SDK-style' : ''].filter(Boolean).join(' · '), children: [] }
   if (refs.length) root.children!.push({ id: id + ':refs', label: 'References', icon: 'references', kind: 'refs', detail: String(refCount), children: refs })
   const folders = new Map<string, Node>()
-  const folder = (relDir: string): Node => {
+  // linked folders hold files from outside the project's folder: they are
+  // no folder on disk, so nothing is made in, renamed or moved to them.
+  const folder = (relDir: string, linked: boolean): Node => {
     if (!relDir) return root
-    let f = folders.get(relDir)
+    const key = (linked ? 'L:' : '') + relDir
+    let f = folders.get(key)
     if (f) return f
     const parentRel = relDir.includes('/') ? relDir.slice(0, relDir.lastIndexOf('/')) : ''
     const name = relDir.slice(relDir.lastIndexOf('/') + 1)
-    f = { id: id + ':d:' + relDir, label: name, icon: 'folder', kind: 'folder', children: [] }
-    if (!relDir.startsWith('..')) f.dir = joinPath(dir, relDir, sep)
-    folders.set(relDir, f)
-    folder(parentRel).children!.push(f)
+    f = { id: id + (linked ? ':l:' : ':d:') + relDir, label: name, icon: 'folder', kind: 'folder', children: [] }
+    if (!linked && !relDir.startsWith('..')) f.dir = joinPath(dir, relDir, sep)
+    folders.set(key, f)
+    folder(parentRel, linked).children!.push(f)
     return f
   }
   for (const file of p.files) {
     // A linked file (../x.cs) goes under one Linked folder.
-    const rel = file.rel.startsWith('../') ? 'Linked/' + file.rel.replace(/^(\.\.\/)+/, '') : file.rel
+    const linked = file.rel.startsWith('../')
+    const rel = linked ? 'Linked/' + file.rel.replace(/^(\.\.\/)+/, '') : file.rel
     const relDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
     const name = rel.slice(rel.lastIndexOf('/') + 1)
-    folder(relDir).children!.push({ id: id + ':f:' + file.rel, label: name, icon: fileIcon(name), kind: 'file', path: file.path, detail: file.kind === 'compile' ? undefined : file.kind })
+    folder(relDir, linked).children!.push({ id: id + ':f:' + file.rel, label: name, icon: fileIcon(name), kind: 'file', path: file.path, detail: file.kind === 'compile' ? undefined : file.kind })
   }
   const sort = (n: Node) => {
     if (!n.children) return

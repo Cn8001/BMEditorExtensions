@@ -83,8 +83,8 @@
     },
     {
       "key": "createMeta",
-      "label": "Write .meta files for new scripts",
-      "description": "New Script also writes the script's .meta in a folder Unity imports, so it is right in version control before Unity sees it.",
+      "label": "Write .meta files for new scripts, files and folders",
+      "description": "New Script, New File and New Folder also write the new asset's .meta in a folder Unity imports, so it is right in version control before Unity sees it.",
       "type": "boolean",
       "scope": "both",
       "default": "true"

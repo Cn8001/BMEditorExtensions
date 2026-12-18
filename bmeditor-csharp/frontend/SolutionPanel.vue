@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, triggerRef, watch } from 'vue'
 import { api, basename, call, fail, loadAssemblies, loadSolution, openPath, rel, sep, setShowGenerated, store } from './api'
+import { canDelete, canDrop, canRename, move, nameOf, newFile, newFolder, placeOf, remove, rename, validName } from './fileops'
 import { tail } from './paths'
 import { expandable, packageCount, pathTo, solutionTree, walk, type Node, type Row } from './tree'
 import Graph from './Graph.vue'
 
 // The Solution Explorer: the solution as Visual Studio shows it, the
-// assembly graph, and New Script for a folder.
+// assembly graph, New Script for a folder, and New File, New Folder,
+// Rename, Delete and Move by drag and drop, as the editor's Explorer has
+// them.
 
 // side is the Explorer's Solution view: narrow, one row of tools, and the
 // graph a view of its own.
@@ -181,8 +184,10 @@ watch(() => [api.ide.activeId, tree.value, prefs.track], () => void reveal(), { 
 
 // The context menu, and the bar that asks for a name or a yes.
 const menu = ref<{ node: Node; x: number; y: number } | null>(null)
-const asking = ref<{ kind: 'rename' | 'folder' | 'delete'; node: Node; value: string } | null>(null)
+type Asking = 'file' | 'folder' | 'rename' | 'delete'
+const asking = ref<{ kind: Asking; node: Node; value: string } | null>(null)
 const askInput = ref<HTMLInputElement>()
+const askError = computed(() => (asking.value && naming(asking.value.kind) && asking.value.value ? validName(asking.value.value) : ''))
 
 interface MenuEntry {
   label: string
@@ -190,6 +195,7 @@ interface MenuEntry {
   run: () => unknown
   danger?: boolean
   checked?: boolean
+  key?: string // its key, shown beside it
 }
 
 function entries(n: Node): MenuEntry[] {
@@ -198,13 +204,12 @@ function entries(n: Node): MenuEntry[] {
   if (n.kind === 'file' && n.path) out.push({ label: 'Open', icon: 'go-to-file', run: () => openPath(n.path!) })
   if (folder) {
     out.push({ label: 'New Script…', icon: 'new-file', run: () => (store.ui.newScriptDir = folder) })
-    out.push({ label: 'New Folder…', icon: 'new-folder', run: () => ask('folder', n, '') })
+    out.push({ label: 'New File…', icon: 'new-file', run: () => ask('file', n) })
+    out.push({ label: 'New Folder…', icon: 'new-folder', run: () => ask('folder', n) })
   }
   if ((n.kind === 'project' || n.kind === 'solution') && n.path) out.push({ label: n.kind === 'project' ? 'Open Project File' : 'Open Solution File', icon: 'file-code', run: () => openPath(n.path!) })
-  if (n.kind === 'file' || (n.kind === 'folder' && folder)) {
-    out.push({ label: 'Rename…', icon: 'edit', run: () => ask('rename', n, n.label) })
-    out.push({ label: 'Delete', icon: 'trash', danger: true, run: () => ask('delete', n, '') })
-  }
+  if (canRename(n)) out.push({ label: 'Rename…', icon: 'edit', key: 'F2', run: () => ask('rename', n) })
+  if (canDelete(n)) out.push({ label: 'Delete', icon: 'trash', key: 'Del', danger: true, run: () => ask('delete', n) })
   const path = n.path ?? folder
   if (path) out.push({ label: 'Copy Path', icon: 'copy', run: () => navigator.clipboard?.writeText(path) })
   if (n.kind === 'solution') {
@@ -228,7 +233,44 @@ function pick(entry: MenuEntry) {
   void entry.run()
 }
 
-async function ask(kind: 'rename' | 'folder' | 'delete', node: Node, value: string) {
+function naming(kind: Asking): boolean {
+  return kind !== 'delete'
+}
+
+function askText(a: { kind: Asking; node: Node }): string {
+  const name = a.node.label
+  switch (a.kind) {
+    case 'file':
+      return 'New file in ' + name
+    case 'folder':
+      return 'New folder in ' + name
+    case 'rename':
+      return api.ui.prompt ? 'Rename ' + name : 'Rename ' + name + ' to'
+  }
+  const meta = store.workspace?.kind === 'unity' ? ', with its .meta' : ''
+  return `Delete ${name}${a.node.kind === 'folder' ? ' and everything in it' : ''}${meta}?`
+}
+
+// ask asks in the editor's own box and question, as its Explorer does
+// (BMEditor 0.2.0), else in the bar over the tree.
+async function ask(kind: Asking, node: Node) {
+  const value = kind === 'rename' ? nameOf(node) : ''
+  const ui = api.ui
+  if (naming(kind) && ui.prompt) {
+    const placeholder = kind === 'folder' ? 'folder name' : kind === 'file' ? 'file name, e.g. README.md' : undefined
+    let name = await ui.prompt({ title: askText({ kind, node }), placeholder, value })
+    while (name !== null && name.trim() && validName(name.trim())) {
+      ui.toast('error', validName(name.trim()))
+      name = await ui.prompt({ title: askText({ kind, node }), placeholder, value: name })
+    }
+    if (name?.trim()) await act({ kind, node, value: name.trim() })
+    return
+  }
+  if (!naming(kind) && ui.ask) {
+    const choice = await ui.ask({ title: askText({ kind, node }), message: [rel(placeOf(node)) || placeOf(node)], actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'yes', label: 'Delete', primary: true }] })
+    if (choice === 'yes') await act({ kind, node, value: '' })
+    return
+  }
   asking.value = { kind, node, value }
   await nextTick()
   const input = askInput.value
@@ -236,30 +278,78 @@ async function ask(kind: 'rename' | 'folder' | 'delete', node: Node, value: stri
   input.focus()
   // The name without its extension selected, as Visual Studio does.
   const dot = value.lastIndexOf('.')
-  input.setSelectionRange(0, kind === 'rename' && dot > 0 ? dot : value.length)
+  input.setSelectionRange(0, kind === 'rename' && dot > 0 && node.kind === 'file' ? dot : value.length)
 }
 
 async function answer() {
   const a = asking.value
   if (!a) return
-  const target = a.node.path ?? a.node.dir
-  try {
-    if (a.kind === 'delete') await call('asset.delete', { path: target })
-    else if (a.kind === 'rename') {
-      if (!a.value.trim() || a.value === a.node.label) return void (asking.value = null)
-      const r = await call<{ path: string; warning?: string }>('asset.rename', { path: target, name: a.value })
-      if (r.warning) api.ui.toast('info', 'Renamed', r.warning)
-      if (a.node.kind === 'file') void openPath(r.path)
-    } else {
-      if (!a.value.trim()) return
-      const r = await call<{ path: string; warning?: string }>('asset.newFolder', { dir: a.node.dir, name: a.value })
-      if (r.warning) api.ui.toast('info', 'Folder created', r.warning)
-    }
-    asking.value = null
-    void loadSolution()
-  } catch (err) {
-    fail(a.kind === 'delete' ? 'Delete' : a.kind === 'rename' ? 'Rename' : 'New Folder', err)
+  const name = a.value.trim()
+  if (naming(a.kind) && (!name || validName(name))) return
+  asking.value = null
+  await act({ ...a, value: name })
+}
+
+async function act(a: { kind: Asking; node: Node; value: string }) {
+  const dir = a.node.dir
+  if (a.kind === 'file' && dir) {
+    open.add(a.node.id)
+    await newFile(dir, a.value)
+  } else if (a.kind === 'folder' && dir) {
+    open.add(a.node.id)
+    await newFolder(dir, a.value)
+  } else if (a.kind === 'rename') {
+    if (a.value !== nameOf(a.node)) await rename(a.node, a.value)
+  } else if (a.kind === 'delete') await remove(a.node)
+}
+
+// Keys on the tree: F2 renames the selected row and Delete deletes it.
+function onTreeKey(e: KeyboardEvent) {
+  const n = loaded.value.find((r) => r.node.id === selected.value)?.node
+  if (!n || asking.value) return
+  if (e.key === 'F2' && canRename(n)) void ask('rename', n)
+  else if (e.key === 'Delete' && canDelete(n)) void ask('delete', n)
+  else return
+  e.preventDefault()
+}
+
+// Drag and drop: a file or folder onto a folder, or onto the project or
+// solution that stands for one.
+const dragging = shallowRef<Node | null>(null)
+const dropOn = ref('')
+
+function onDragStart(n: Node, e: DragEvent) {
+  if (!canRename(n)) return e.preventDefault()
+  dragging.value = n
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', placeOf(n))
   }
+}
+
+function onDragOver(n: Node, e: DragEvent) {
+  const from = dragging.value
+  if (!from || !canDrop(from, n)) {
+    dropOn.value = ''
+    return
+  }
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dropOn.value = n.id
+}
+
+async function onDrop(n: Node) {
+  const from = dragging.value
+  dragging.value = null
+  dropOn.value = ''
+  if (!from || !canDrop(from, n)) return
+  open.add(n.id)
+  await move(from, n)
+}
+
+function onDragEnd() {
+  dragging.value = null
+  dropOn.value = ''
 }
 
 function closeMenu() {
@@ -318,6 +408,8 @@ async function create() {
     creating.value = false
   }
 }
+
+defineExpose({ open, rows: loaded })
 </script>
 
 <template>
@@ -357,21 +449,18 @@ async function create() {
       <button type="button" @click="store.ui.newScriptDir = ''">Cancel</button>
     </form>
 
-    <form v-if="asking" class="new" @submit.prevent="answer">
-      <template v-if="asking.kind === 'delete'">
-        <span class="where">Delete {{ asking.node.label }}{{ asking.node.kind === 'folder' ? ' and everything in it' : '' }}, with its .meta?</span>
-        <button type="submit" class="primary danger">Delete</button>
+    <form v-if="asking" class="new ask" @submit.prevent="answer">
+      <span class="where" :title="askText(asking)">{{ askText(asking) }}</span>
+      <template v-if="naming(asking.kind)">
+        <input ref="askInput" v-model="asking.value" placeholder="Name" spellcheck="false" :class="{ bad: askError }" :title="askError" @keydown.esc="asking = null" />
+        <button type="submit" class="primary" :disabled="!asking.value.trim() || !!askError">{{ asking.kind === 'rename' ? 'Rename' : 'Create' }}</button>
       </template>
-      <template v-else>
-        <span class="where">{{ asking.kind === 'rename' ? 'Rename ' + asking.node.label + ' to' : 'New folder in ' + asking.node.label }}</span>
-        <input ref="askInput" v-model="asking.value" placeholder="Name" spellcheck="false" @keydown.esc="asking = null" />
-        <button type="submit" class="primary" :disabled="!asking.value.trim()">{{ asking.kind === 'rename' ? 'Rename' : 'Create' }}</button>
-      </template>
+      <button v-else type="submit" class="primary danger">Delete</button>
       <button type="button" @click="asking = null">Cancel</button>
     </form>
 
     <Graph v-if="!props.side && store.ui.solutionTab === 'graph'" />
-    <div v-else ref="treeEl" class="tree" @scroll="onScroll">
+    <div v-else ref="treeEl" class="tree" role="tree" tabindex="0" @scroll="onScroll" @keydown="onTreeKey">
       <p v-if="!store.workspace" class="empty">Open a folder to see its solution.</p>
       <p v-else-if="store.busy.solution && !store.solution" class="empty">Reading the solution…</p>
       <div v-else-if="!store.solution" class="empty">
@@ -387,11 +476,19 @@ async function create() {
           v-for="r in shown"
           :key="r.node.id"
           class="row"
-          :class="[r.node.kind, { selected: selected === r.node.id }]"
+          role="treeitem"
+          :aria-expanded="expandable(r.node) ? r.open : undefined"
+          :class="[r.node.kind, { selected: selected === r.node.id, drop: dropOn === r.node.id }]"
           :style="{ paddingLeft: 6 + r.depth * 14 + 'px' }"
           :title="r.node.title || r.node.path || r.node.dir || r.node.label"
+          :draggable="canRename(r.node)"
           @click="click(r.node)"
           @contextmenu.prevent.stop="openMenu(r.node, $event)"
+          @dragstart="onDragStart(r.node, $event)"
+          @dragover="onDragOver(r.node, $event)"
+          @dragleave="dropOn === r.node.id && (dropOn = '')"
+          @drop.prevent="onDrop(r.node)"
+          @dragend="onDragEnd"
         >
           <i class="chevron codicon" :class="expandable(r.node) ? (r.open ? 'codicon-chevron-down' : 'codicon-chevron-right') : ''" />
           <i class="codicon" :class="'codicon-' + r.node.icon" />
@@ -405,7 +502,7 @@ async function create() {
 
     <div v-if="menu" class="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop>
       <button v-for="e in entries(menu.node)" :key="e.label" :class="{ danger: e.danger }" @click="pick(e)">
-        <i class="codicon" :class="'codicon-' + (e.checked === undefined ? e.icon : e.checked ? 'check' : 'blank')" />{{ e.label }}
+        <i class="codicon" :class="'codicon-' + (e.checked === undefined ? e.icon : e.checked ? 'check' : 'blank')" />{{ e.label }}<span v-if="e.key" class="key">{{ e.key }}</span>
       </button>
     </div>
   </div>
@@ -480,6 +577,11 @@ button:disabled {
 .menu button.danger:hover {
   color: var(--error, #e06c6c);
 }
+.menu .key {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--text-faint);
+}
 button.primary.danger {
   background: var(--error, #e06c6c);
   color: #fff;
@@ -539,6 +641,14 @@ select {
 .where > span:first-child {
   flex: none;
 }
+.ask .where {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+input.bad {
+  border-color: var(--error, #e06c6c);
+}
 /* A path too long for its line loses its start, not its file name:
    …/Scripts/Runtime/Game.asmdef. The bdi inside keeps the path's own
    order in the right-to-left box. */
@@ -558,6 +668,9 @@ select {
   overflow: auto;
   padding: 2px 0;
 }
+.tree:focus {
+  outline: none;
+}
 .row {
   display: flex;
   align-items: center;
@@ -573,6 +686,11 @@ select {
 }
 .row.selected {
   background: var(--bg-active);
+}
+.row.drop {
+  background: var(--bg-active);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
 }
 .row .chevron {
   width: 14px;
