@@ -4,6 +4,26 @@ Each version of the C# extension, newest first. The section of a version
 becomes the notes of its release, and a version is published only when it
 has a section here.
 
+## 0.1.9
+
+- The Solution Explorer makes, renames, deletes and moves files, as the
+  editor's Explorer does.
+  - New File makes an empty file of any name next to New Script, and
+    opens it.
+  - F2 renames the selected row and Delete deletes it.
+  - A file or folder dragged onto another folder moves there. In a Unity
+    project its .meta goes with it, so its GUID and every reference to it
+    stay.
+  - Tabs on a renamed or moved file follow it, and the tabs of a deleted
+    file, or of anything in a deleted folder, close.
+- BMEditor 0.2.0 asks for a name, and asks before a Delete, in its own
+  box, as its Explorer does. An older one asks over the tree, as before.
+- The setting that writes a new script's .meta now does it for New File
+  and New Folder too, and says so.
+- Delete mentions the .meta only in a Unity project.
+- Files linked from outside a project's folder, under Linked, cannot be
+  made, renamed or moved there: Linked is no folder on disk.
+
 ## 0.1.8
 
 - A Visual Studio solution of C++ projects alone is left to the C/C++
