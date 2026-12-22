@@ -15,8 +15,16 @@
         ".uproject"
       ],
       "icon": "icon.svg",
-      "color": "#5b9dd9",
-      "grammar": "json"
+      "color": "#5b9dd9"
+    },
+    {
+      "id": "uplugin",
+      "label": "Unreal Plugin",
+      "extensions": [
+        ".uplugin"
+      ],
+      "icon": "icon.svg",
+      "color": "#5b9dd9"
     }
   ],
   "settings": [

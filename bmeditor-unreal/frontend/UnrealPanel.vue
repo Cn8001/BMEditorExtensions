@@ -12,17 +12,19 @@ const tabs: { id: Tab; label: string; icon: string; view: Component }[] = [
   { id: 'class', label: 'New Class', icon: 'symbol-class', view: ClassTab },
   { id: 'log', label: 'Log', icon: 'output', view: LogTab },
 ]
-const view = computed(() => tabs.find((t) => t.id === store.tab)!.view)
+// A plugin is packaged in a project that uses it.
+const shown = computed(() => tabs.filter((t) => t.id !== 'package' || !store.project?.plugin))
+const current = computed(() => shown.value.find((t) => t.id === store.tab) ?? shown.value[0])
 </script>
 
 <template>
   <div class="unreal-panel">
-    <p v-if="!store.project" class="empty">Open the folder of a .uproject.</p>
+    <p v-if="!store.project" class="empty">Open the folder of a .uproject or .uplugin.</p>
     <template v-else>
       <nav>
-        <button v-for="t in tabs" :key="t.id" type="button" :class="{ on: store.tab === t.id }" @click="store.tab = t.id"><i class="codicon" :class="'codicon-' + t.icon" />{{ t.label }}</button>
+        <button v-for="t in shown" :key="t.id" type="button" :class="{ on: current.id === t.id }" @click="store.tab = t.id"><i class="codicon" :class="'codicon-' + t.icon" />{{ t.label }}</button>
       </nav>
-      <component :is="view" class="tab" />
+      <component :is="current.view" class="tab" />
     </template>
   </div>
 </template>

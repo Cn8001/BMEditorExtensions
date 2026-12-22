@@ -15,6 +15,7 @@ export interface Project {
   name: string
   file: string
   dir: string
+  plugin: string // the .uplugin, when it is one on its own
   association: string
   engine: string
   version: string
@@ -236,6 +237,9 @@ export async function setUpNew() {
   const p = store.project
   if (!p?.untouched || !(await automatic())) return
   if (p.generated) return writeSettings()
+  // A plugin's sources find no header of the engine without them, and
+  // they go into its Intermediate folder.
+  if (p.plugin && p.engine) return setUp()
   api.ui.toast('info', `${p.name} has no project files yet`, 'Unreal › Set Up C/C++ generates them, for IntelliSense and F5.')
 }
 

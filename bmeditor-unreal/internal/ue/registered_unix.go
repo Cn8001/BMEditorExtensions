@@ -20,3 +20,5 @@ func registered(association string) []string {
 	return append(installations(filepath.Join(epic, "UnrealEngine", "Install.ini"), association),
 		launcher(filepath.Join(epic, "UnrealEngineLauncher", "LauncherInstalled.dat"), association)...)
 }
+
+func allEngines() []string { return registered("") }

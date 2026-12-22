@@ -92,6 +92,9 @@ func (p *Project) pack(goos string, o PackageOptions) Command {
 func (p *Project) Generate() Command { return p.generate(runtime.GOOS) }
 
 func (p *Project) generate(goos string) Command {
+	if p.Plugin != "" {
+		return p.generatePlugin(goos)
+	}
 	if goos == "windows" {
 		engine := "-engine"
 		if p.Installed {

@@ -17,7 +17,7 @@ import (
 // .bmproj file. These write them.
 
 // ErrNoCode is a project of Blueprints alone, with nothing to build.
-var ErrNoCode = errors.New("the project has no C++ code: add a class in the Unreal Editor first (Tools › New C++ Class)")
+var ErrNoCode = errors.New("there is no C++ code: add a class in the Unreal Editor first (Tools › New C++ Class)")
 
 // ErrNoEngine is a project whose engine was not found.
 var ErrNoEngine = errors.New("its engine was not found: set the engine's folder in Settings")
@@ -26,7 +26,7 @@ var ErrNoEngine = errors.New("its engine was not found: set the engine's folder 
 func (p *Project) Generated() string { return p.generated(runtime.GOOS) }
 
 func (p *Project) generated(goos string) string {
-	if goos == "windows" {
+	if goos == "windows" && p.Plugin == "" {
 		return filepath.Join(p.Dir, p.Name+".sln")
 	}
 	return filepath.Join(p.Dir, "compile_commands.json")
@@ -48,6 +48,9 @@ func (p *Project) Ready() error {
 func (p *Project) CSettings() map[string]string { return p.cSettings(runtime.GOOS) }
 
 func (p *Project) cSettings(goos string) map[string]string {
+	if p.Plugin != "" {
+		return p.pluginSettings(goos)
+	}
 	if goos == "windows" {
 		// Without them it takes Debug: a game's .exe nobody built.
 		return map[string]string{
@@ -55,13 +58,17 @@ func (p *Project) cSettings(goos string) map[string]string {
 			"c.startupProject": p.Name, // the engine's own project is there too
 		}
 	}
-	build := p.batch(goos, "", platform(goos)+"/Build.sh")
 	return map[string]string{
 		"c.system":       "compdb", // over the Makefile and CMakeLists.txt Unreal writes too
 		"c.program":      p.editorProgram(goos),
 		"c.programArgs":  quote(p.File),
-		"c.buildCommand": strings.Join([]string{quote(build), p.Target("Editor"), platform(goos), "Development", quote("-Project=" + p.File), "-WaitMutex"}, " "),
+		"c.buildCommand": p.unixBuild(goos),
 	}
+}
+
+func (p *Project) unixBuild(goos string) string {
+	build := p.batch(goos, "", platform(goos)+"/Build.sh")
+	return strings.Join([]string{quote(build), p.Target("Editor"), platform(goos), "Development", quote("-Project=" + p.File), "-WaitMutex"}, " ")
 }
 
 func quote(s string) string {

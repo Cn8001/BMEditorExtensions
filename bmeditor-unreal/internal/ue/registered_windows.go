@@ -26,7 +26,25 @@ func registered(association string) []string {
 	}
 	add(`HKCU\Software\Epic Games\Unreal Engine\Builds`, association)
 	add(`HKLM\SOFTWARE\EpicGames\Unreal Engine\`+association, "InstalledDirectory")
-	return append(out, launcher(filepath.Join(os.Getenv("ProgramData"), "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat"), association)...)
+	return append(out, launcher(launcherList(), association)...)
+}
+
+func launcherList() string {
+	return filepath.Join(os.Getenv("ProgramData"), "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat")
+}
+
+// allEngines are the installed ones first, which build a plugin at once,
+// then those built from source.
+func allEngines() []string {
+	out := launcher(launcherList(), "")
+	raw, err := quiet(exec.Command("reg", "query", `HKCU\Software\Epic Games\Unreal Engine\Builds`)).Output()
+	if err != nil {
+		return out
+	}
+	for _, m := range regLine.FindAllSubmatch(raw, -1) {
+		out = append(out, string(m[1]))
+	}
+	return out
 }
 
 var regLine = regexp.MustCompile(`(?m)\sREG_(?:EXPAND_)?SZ\s+(.+?)\r?$`)

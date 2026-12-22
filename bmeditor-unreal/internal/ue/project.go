@@ -12,11 +12,13 @@ import (
 	"strings"
 )
 
-// Project is the .uproject at the top of the open folder.
+// Project is the .uproject at the top of the open folder, or the host of
+// the .uplugin there (plugin.go).
 type Project struct {
 	Name        string   `json:"name"`
 	File        string   `json:"file"` // the .uproject
 	Dir         string   `json:"dir"`
+	Plugin      string   `json:"plugin"`      // the .uplugin, "" for a project
 	Association string   `json:"association"` // EngineAssociation: 5.8, a {GUID}, or "" for an engine above the project
 	Engine      string   `json:"engine"`      // the folder that holds Engine/, "" when not found
 	Version     string   `json:"version"`     // the engine's, 5.8.4
@@ -46,11 +48,25 @@ func Find(root string) string {
 	return files[0]
 }
 
-// Open reads the project in root; nil without a .uproject there. engine is
+// File is the .uproject of what is in root: its own, or a plugin's host.
+func File(root string) string {
+	if file := Find(root); file != "" {
+		return file
+	}
+	if len(withExt(root, ".uplugin")) > 0 {
+		return hostFile(root)
+	}
+	return ""
+}
+
+// Open reads the project or the plugin in root; nil without either. engine is
 // the user's own engine folder, "" to find the one the project names.
 func Open(root, engine string) (*Project, error) {
 	file := Find(root)
 	if file == "" {
+		if plugins := withExt(root, ".uplugin"); len(plugins) > 0 {
+			return openPlugin(plugins[0], engine)
+		}
 		return nil, nil
 	}
 	raw, err := os.ReadFile(file)
@@ -70,11 +86,15 @@ func Open(root, engine string) (*Project, error) {
 	} else {
 		p.Engine = findEngine(d.EngineAssociation, root)
 	}
+	p.readEngine()
+	return p, nil
+}
+
+func (p *Project) readEngine() {
 	if p.Engine != "" {
 		p.Version = version(p.Engine)
 		p.Installed = exists(filepath.Join(p.Engine, "Engine", "Build", "InstalledBuild.txt"))
 	}
-	return p, nil
 }
 
 // Target is the first target of a type, "" when there is none.

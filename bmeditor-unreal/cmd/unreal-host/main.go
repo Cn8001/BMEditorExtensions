@@ -55,7 +55,7 @@ func handler[T any](s *host.Server, fn func(p *ue.Project, v T) (any, error)) ho
 			return nil, err
 		}
 		if p == nil {
-			return nil, &host.Error{Code: "NO_PROJECT", Message: "No .uproject in the open folder."}
+			return nil, &host.Error{Code: "NO_PROJECT", Message: "No .uproject or .uplugin in the open folder."}
 		}
 		var v T
 		if len(raw) > 0 {
@@ -103,11 +103,17 @@ func register(s *host.Server, st *state) {
 		if err := p.Ready(); err != nil {
 			return nil, &host.Error{Code: "GENERATE", Message: err.Error()}
 		}
+		if err := p.Prepare(); err != nil {
+			return nil, &host.Error{Code: "GENERATE", Message: err.Error()}
+		}
 		return nil, st.start(s, "generate", p.Generate())
 	}))
 	s.Handle("package", handler(s, func(p *ue.Project, o ue.PackageOptions) (any, error) {
 		if err := needEngine(p); err != nil {
 			return nil, err
+		}
+		if p.Plugin != "" {
+			return nil, &host.Error{Code: "PACKAGE", Message: "A plugin is packaged in a project that uses it."}
 		}
 		return nil, st.start(s, "package", p.Package(o))
 	}))
@@ -126,6 +132,9 @@ func register(s *host.Server, st *state) {
 	s.Handle("launch", handler(s, func(p *ue.Project, v struct{ Game bool }) (any, error) {
 		if err := needEngine(p); err != nil {
 			return nil, err
+		}
+		if err := p.Prepare(); err != nil {
+			return nil, &host.Error{Code: "LAUNCH", Message: err.Error()}
 		}
 		args := []string{p.File}
 		if v.Game {
@@ -216,7 +225,7 @@ func follow(s *host.Server) {
 		if r == "" {
 			continue
 		}
-		file := ue.Find(r)
+		file := ue.File(r)
 		if file == "" {
 			continue
 		}

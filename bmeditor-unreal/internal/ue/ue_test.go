@@ -269,3 +269,55 @@ func TestParseProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestPlugin_OnItsOwnGetsAHost(t *testing.T) {
+	// Arrange
+	dir := filepath.Join(t.TempDir(), "My Plugin")
+	engine := game(t).Engine
+	put(t, filepath.Join(dir, "Net.uplugin"), `{"EngineVersion":"5.9.0","Modules":[{"Name":"Net","Type":"Runtime"},{"Name":"NetServer","Type":"ServerOnly"}],"Plugins":[{"Name":"Niagara","Enabled":true}]}`)
+	put(t, filepath.Join(dir, "Source", "Net", "Net.Build.cs"), "")
+	put(t, filepath.Join(dir, "My.bmproj"), `{"name":"My","kind":"cpp"}`)
+
+	// Act
+	p, err := Open(dir, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	untouched := p.Untouched()
+	err = p.writeHost("windows", hostName)
+
+	// Assert
+	if err != nil || p.Name != "Net" || p.Ready() != nil || !untouched || len(p.Modules) != 1 || File(dir) != p.File {
+		t.Errorf("plugin %+v, untouched %v, %v", p, untouched, err)
+	}
+	host, _ := os.ReadFile(p.File)
+	target, _ := os.ReadFile(filepath.Join(filepath.Dir(p.File), "Source", "HostEditor.Target.cs"))
+	if !strings.Contains(string(host), `"Niagara"`) || !strings.Contains(string(target), `{ "Net" }`) {
+		t.Errorf("host %s\ntarget %s", host, target)
+	}
+	if c := p.generate("linux"); slices.Contains(c.Args, "-project="+p.File) || !slices.Contains(c.Args, "IndexEditor") {
+		t.Errorf("generate %q", c.Args)
+	}
+	if s := p.cSettings("windows"); s["c.system"] != "compdb" || s["c.buildCommand"] != "Intermediate/Host/Build.bat" || s["c.solution"] != "" {
+		t.Errorf("settings %q", s)
+	}
+	if !exists(filepath.Join(filepath.Dir(p.File), "Build.bat")) || filepath.Base(p.generated("windows")) != "compile_commands.json" {
+		t.Error("no Build.bat, or a solution is waited for")
+	}
+}
+
+func TestPluginEngine_TheProjectsItIsInElseTheNewest(t *testing.T) {
+	top := t.TempDir()
+	for v, minor := range map[string]string{"old": "7", "new": "8"} {
+		put(t, filepath.Join(top, v, "Engine", "Build", "BatchFiles", "RunUAT.sh"), "")
+		put(t, filepath.Join(top, v, "Engine", "Build", "Build.version"), `{"MajorVersion":5,"MinorVersion":`+minor+`}`)
+	}
+	put(t, filepath.Join(top, "old", "Game", "Game.uproject"), "{}")
+
+	if got := newest([]string{filepath.Join(top, "gone"), filepath.Join(top, "old"), filepath.Join(top, "new")}); got != filepath.Join(top, "new") {
+		t.Errorf("newest %s", got)
+	}
+	if got := pluginEngine(filepath.Join(top, "old", "Game", "Plugins", "Net"), "5.9"); got != filepath.Join(top, "old") {
+		t.Errorf("in a project: %s", got)
+	}
+}

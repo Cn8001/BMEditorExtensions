@@ -3,11 +3,12 @@
 What the C/C++ extension leaves out of an Unreal project. It is small and
 works beside [bmeditor-c](../bmeditor-c), which it needs for C++: that one
 keeps the source files, clangd, the Solution Explorer, Build, F5 and the
-debugger. This one takes only `.uproject` files.
+debugger. This one takes only `.uproject` and `.uplugin` files, coloured
+as the JSON they are.
 
 ## What it gives
 
-Open the folder of a `.uproject`: an Unreal menu shows in the top bar, and
+Open the folder of a `.uproject` or a `.uplugin`: an Unreal menu shows in the top bar, and
 an Unreal panel at the bottom.
 
 - **C/C++ set up by itself**: the first time a project with C++ code opens,
@@ -20,6 +21,14 @@ an Unreal panel at the bottom.
   - On Linux and macOS: a `compile_commands.json` from Unreal Build Tool,
     `Build.sh` as the build command and the engine's `UnrealEditor` with the
     `.uproject` as the program.
+- **A plugin on its own**: open the folder of a `.uplugin` that is in no
+  project. The extension makes a small host project in its `Intermediate`
+  folder, generates `compile_commands.json` beside the `.uplugin` and sets
+  C/C++ up, so the engine's headers and symbols are found; F5 builds the
+  plugin's modules and debugs the editor with them. The engine is the one
+  of the plugin's `EngineVersion`, else the newest installed. On Windows
+  this takes LLVM (clang-cl), which Unreal Build Tool writes the flags for.
+  `compile_commands.json` holds paths of your computer: leave it out of git.
 - **Attach Debugger**: finds the Unreal Editor or the packaged game that has
   this project open and attaches the C/C++ extension's debugger to it. With
   several, the Attach tab lists them.

@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Contributions, ExtensionAPI } from '../bmext/bmeditor'
 import { attachAny, page, setUp, store, type Process, type Project } from './api'
 import activate from './index'
+import { languages } from './languages'
 import { lines, parse } from './log'
 import UnrealMenu from './UnrealMenu.vue'
 import UnrealPanel from './UnrealPanel.vue'
 
 const project = (over: Partial<Project> = {}): Project => ({
-  name: 'Arena', file: '/g/Arena.uproject', dir: '/g', association: '5.8', engine: '/ue', version: '5.8.4', installed: true,
+  name: 'Arena', plugin: '', file: '/g/Arena.uproject', dir: '/g', association: '5.8', engine: '/ue', version: '5.8.4', installed: true,
   targets: [{ name: 'Arena', type: 'Game' }, { name: 'ArenaEditor', type: 'Editor' }],
   modules: [{ name: 'Arena', dir: '/g/Source/Arena' }, { name: 'Net', dir: '/g/Plugins/Net/Source/Net' }],
   platform: 'Linux', generated: true, untouched: false, ...over,
@@ -72,7 +73,7 @@ describe('the extension', () => {
     await open(project())
 
     expect(registered.project).toBeUndefined()
-    expect(registered.languages).toBeUndefined()
+    expect(registered.languages!.map((l) => l.id)).toEqual(['uproject', 'uplugin'])
   })
 
   it('shows nothing in a folder that is not Unreal’s', async () => {
@@ -127,6 +128,39 @@ describe('setting up C/C++', () => {
     await flushPromises()
 
     expect(methods()).not.toContain('setup')
+  })
+})
+
+describe('a plugin on its own', () => {
+  const plugin = { plugin: '/g/Arena.uplugin', untouched: true, generated: false }
+
+  it('gets its files generated and its settings, by itself', async () => {
+    await open(project(plugin))
+    expect(methods()).toContain('generate')
+    answers.project = () => project({ ...plugin, generated: true })
+    heard['unreal/exit']({ what: 'generate', error: '' })
+    await flushPromises()
+
+    expect(methods()).toContain('setup')
+  })
+
+  it('has nothing to package or play', async () => {
+    await open(project({ ...plugin, untouched: false }))
+    w = mount(UnrealPanel)
+
+    expect(w.find('nav').text()).not.toContain('Package')
+    expect(command('unreal-package').when!()).toBe(false)
+  })
+})
+
+describe('the files', () => {
+  it('are coloured as JSON', () => {
+    const tree = languages[1].support().language.parser.parse('{ "Installed": false, "Version": 1 }')
+    const names = new Set<string>()
+    tree.iterate({ enter: (n: { name: string }) => void names.add(n.name) })
+
+    expect([...names].join(' ')).toMatch(/property/)
+    expect([...names].join(' ')).toMatch(/number/)
   })
 })
 

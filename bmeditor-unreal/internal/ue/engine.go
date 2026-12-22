@@ -46,7 +46,7 @@ func engineRoot(dir string) string {
 }
 
 // installations reads Install.ini, where Linux and macOS keep the engines:
-// lines of id=folder under [Installations].
+// lines of id=folder under [Installations]; association "" is every one.
 func installations(ini, association string) []string {
 	raw, err := os.ReadFile(ini)
 	if err != nil {
@@ -60,7 +60,7 @@ func installations(ini, association string) []string {
 			in = strings.EqualFold(line, "[Installations]")
 			continue
 		}
-		if id, dir, ok := strings.Cut(line, "="); in && ok && strings.EqualFold(strings.TrimSpace(id), association) {
+		if id, dir, ok := strings.Cut(line, "="); in && ok && (association == "" || strings.EqualFold(strings.TrimSpace(id), association)) {
 			out = append(out, strings.TrimSpace(dir))
 		}
 	}
@@ -68,7 +68,7 @@ func installations(ini, association string) []string {
 }
 
 // launcher reads the Epic Games Launcher's list of what it installed: the
-// app of engine 5.8 is UE_5.8.
+// app of engine 5.8 is UE_5.8. association "" is every engine.
 func launcher(dat, association string) []string {
 	raw, err := os.ReadFile(dat)
 	if err != nil {
@@ -82,7 +82,7 @@ func launcher(dat, association string) []string {
 	}
 	var out []string
 	for _, i := range list.InstallationList {
-		if strings.EqualFold(i.AppName, "UE_"+association) {
+		if strings.EqualFold(i.AppName, "UE_"+association) || association == "" && strings.HasPrefix(i.AppName, "UE_") {
 			out = append(out, i.InstallLocation)
 		}
 	}
