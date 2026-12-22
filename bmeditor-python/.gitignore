@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.zip
+
+# bmeditor editor state
+.bmeditor
+
+__pycache__/
