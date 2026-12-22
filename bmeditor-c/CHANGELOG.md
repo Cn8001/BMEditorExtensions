@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Solution Explorer in a window of its own is now the first setting under
+  Settings › C/C++, an On/Off switch with its explanation, where it was a
+  small checkbox far down the page.
+
 ## 0.3.0
 
 - Debugging very large programs with LLDB starts sooner and takes far less

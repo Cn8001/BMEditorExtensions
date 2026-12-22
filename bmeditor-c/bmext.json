@@ -1,7 +1,7 @@
 {
   "name": "c",
   "displayName": "C/C++",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "C and C++ for BMEditor: clangd IntelliSense, a Solution Explorer for .sln and .vcxproj solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.10" },
@@ -134,6 +134,7 @@
     }
   ],
   "settings": [
+    { "key": "solutionExplorerPopup", "label": "Solution Explorer in a window of its own", "description": "Open the Solution Explorer as a popup window you can move anywhere, instead of beside the files.", "type": "boolean", "scope": "global", "default": "false", "style": "switch" },
     {
       "key": "system",
       "label": "Project system",
@@ -184,7 +185,6 @@
       ]
     },
     { "key": "inactiveRegions", "label": "Dim inactive #if blocks", "type": "boolean", "scope": "both", "default": "true", "style": "switch" },
-    { "key": "solutionExplorerPopup", "label": "Solution Explorer in a window of its own", "description": "Open the Solution Explorer as a popup window you can move anywhere, instead of beside the files.", "type": "boolean", "scope": "global", "default": "false" },
     {
       "key": "clangdStatus",
       "label": "clangd in the status bar",
