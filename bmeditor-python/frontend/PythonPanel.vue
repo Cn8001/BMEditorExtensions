@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { store, type View } from './api'
+import { stop } from './jobs'
+import { outcomeOf, tests } from './tests'
+import ConfigurationsTab from './ConfigurationsTab.vue'
+import EnvironmentsTab from './EnvironmentsTab.vue'
+import PackagesTab from './PackagesTab.vue'
+import ProfileTab from './ProfileTab.vue'
+import RunTab from './RunTab.vue'
+import TestsTab from './TestsTab.vue'
+
+const views: { id: View; label: string; component: object }[] = [
+  { id: 'run', label: 'Run', component: RunTab },
+  { id: 'packages', label: 'Packages', component: PackagesTab },
+  { id: 'environments', label: 'Environments', component: EnvironmentsTab },
+  { id: 'tests', label: 'Tests', component: TestsTab },
+  { id: 'configurations', label: 'Configurations', component: ConfigurationsTab },
+  { id: 'profile', label: 'Profile', component: ProfileTab },
+]
+const view = computed(() => views.find((v) => v.id === store.view)!)
+const failed = computed(() => outcomeOf([...tests.all.values()]) === 'failed')
+const python = computed(() => store.project?.interpreter)
+</script>
+
+<template>
+  <div class="bmx-python">
+    <nav class="tabs" role="tablist">
+      <button v-for="v in views" :key="v.id" role="tab" :aria-selected="v.id === store.view" :class="{ on: v.id === store.view }" @click="store.view = v.id">
+        {{ v.label }}<i v-if="v.id === 'tests' && failed" class="codicon codicon-error bad" />
+      </button>
+      <span class="grow" />
+      <span v-if="store.running || store.job" class="busy"><i class="codicon codicon-loading codicon-modifier-spin" />{{ store.job || store.title }}</span>
+      <button v-if="store.running || store.job" title="Stop" @click="stop"><i class="codicon codicon-debug-stop bad" />Stop</button>
+      <button v-if="python" class="python" :title="python.path" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
+    </nav>
+    <p v-if="!store.project" class="empty">Open a folder with Python files.</p>
+    <component :is="view.component" v-else class="view" />
+  </div>
+</template>
+
+<style>
+.bmx-python {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+.bmx-python .tabs,
+.bmx-python .bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.bmx-python .bar { gap: 6px; }
+.bmx-python .grow { flex: 1; }
+.bmx-python .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bmx-python button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.bmx-python button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.bmx-python button:focus-visible { outline: 1px solid var(--accent); }
+.bmx-python button:disabled { opacity: 0.45; }
+.bmx-python button.on { background: var(--bg-active); color: var(--accent); }
+.bmx-python button.primary { background: var(--accent); color: var(--accent-ink); }
+.bmx-python button.primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
+.bmx-python .codicon { font-size: 13px; }
+.bmx-python .busy { display: inline-flex; align-items: center; gap: 5px; color: var(--text-dim); }
+.bmx-python .dim { color: var(--text-faint); }
+.bmx-python .bad { color: var(--error); }
+.bmx-python .good { color: var(--success); }
+.bmx-python .warn { color: var(--warning); }
+.bmx-python .empty { padding: 14px; color: var(--text-dim); line-height: 1.6; }
+.bmx-python .scroll { flex: 1; min-height: 0; overflow: auto; }
+.bmx-python input:not([type='checkbox']),
+.bmx-python select,
+.bmx-python textarea {
+  min-width: 0;
+  padding: 3px 7px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: inherit;
+}
+.bmx-python input:focus,
+.bmx-python select:focus,
+.bmx-python textarea:focus { outline: none; border-color: var(--accent); }
+.bmx-python table { width: 100%; border-collapse: collapse; }
+.bmx-python th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-faint);
+  background: var(--bg-side);
+}
+.bmx-python td { padding: 2px 8px; border-top: 1px solid var(--border); }
+.bmx-python tr:hover td { background: var(--bg-hover); }
+.bmx-python .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bmx-python .cut { max-width: 0; width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bmx-python .notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--accent-dim);
+  border-bottom: 1px solid var(--border);
+}
+.bmx-python .log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  line-height: 1.5;
+  user-select: text;
+}
+.bmx-python .log div { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
+.bmx-python .log .stderr { color: var(--error); }
+.bmx-python .log .info { color: var(--text-faint); }
+.bmx-python .log a { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.bmx-python .log a:hover { color: var(--accent); }
+</style>
