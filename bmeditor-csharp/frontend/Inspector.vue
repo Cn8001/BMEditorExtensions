@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api, basename, loadAssemblies, openPath, store, type Assembly } from './api'
+import { replaceText, textOf } from './remote'
 
 // The Inspector: the active tab's .asmdef, .asmref or UPM package.json as a
 // form. Every change rewrites the tab's text as one edit, so undo, unsaved
@@ -17,7 +18,7 @@ const text = computed(() => {
   const t = tab.value
   if (!t) return ''
   void t.version // read again on every edit
-  return api.session.textOf(t.id)
+  return textOf(t.id)
 })
 const parsed = computed<{ data: any; error: string }>(() => {
   try {
@@ -46,9 +47,8 @@ function indentOf(src: string): string | number {
 
 function write(mutate: (data: any) => void) {
   const t = tab.value
-  const state = t && api.session.stateOf(t.id)
-  if (!t || !state) return
-  const src = state.doc.toString()
+  if (!t) return
+  const src = textOf(t.id)
   let data: any
   try {
     data = JSON.parse(src.replace(/^﻿/, ''))
@@ -60,7 +60,7 @@ function write(mutate: (data: any) => void) {
   let out = JSON.stringify(data, null, indentOf(src)).replace(/\n/g, nl)
   if (/\n$/.test(src)) out += nl
   if (src.startsWith('﻿')) out = '﻿' + out
-  if (out !== src) api.session.dispatchTo(t.id, { changes: { from: 0, to: state.doc.length, insert: out } })
+  if (out !== src) replaceText(t.id, src, out)
 }
 
 // set writes a field; an empty optional one is left out.

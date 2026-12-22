@@ -18,7 +18,9 @@ C# in BMEditor, made for Unity projects and UPM packages.
   open tabs follow. Track Active Item selects the open file. In a Unity
   project only the project's own projects show; the package button
   shows those of packages too, and the Explorer leaves out the .csproj, .sln
-  and .meta files Unity writes.
+  and .meta files Unity writes. The first setting on the extension's
+  page in Settings makes the Solution Explorer a window of its own, which you
+  can move to another screen.
 - **Assembly graph** (the Explorer's Assemblies view): every `.asmdef` and what it
   references, in layers. Loops are red. A reference to an assembly that is
   nowhere, such as a stale GUID, is marked. Click an assembly to see what it
@@ -78,7 +80,8 @@ C# in BMEditor, made for Unity projects and UPM packages.
    writes project files, tick the project files to generate, and
    press Regenerate project files. Open the project's folder in BMEditor.
 
-Settings (Ctrl+,, C#): the path of Unity's `Editor.log` if it is not the
+Settings (Ctrl+,, C#): whether the Solution Explorer is a window of its
+own, the path of Unity's `Editor.log` if it is not the
 usual one, and whether new scripts get a `.meta`.
 
 ## Building

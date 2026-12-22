@@ -1,8 +1,10 @@
 import { watch } from 'vue'
-import type { ExtensionAPI } from '../bmext/bmeditor'
+import type { Contributions, ExtensionAPI } from '../bmext/bmeditor'
 import { api, call, checkMeta, clear, dirname, fail, loadWorkspace, log as say, openPath, panels, setApi, store, type LogState } from './api'
 import { languages } from './languages'
 import { dotnetCommands, dotnetToolbar, listenDotnet, resetDotnet } from './dotnet'
+import { closeTabs, moveTabs } from './fileops'
+import { follow, popup, serve } from './remote'
 import Inspector from './Inspector.vue'
 import SolutionPanel from './SolutionPanel.vue'
 import SolutionExplorer from './SolutionExplorer.vue'
@@ -43,8 +45,19 @@ function generated(e: { name: string; path: string; isDir: boolean }): boolean {
   return w.kind === 'unity' && parent.toLowerCase() === w.root.toLowerCase() && unityFolders.has(e.name.toLowerCase())
 }
 
+function popups(): Contributions['popups'] {
+  return [{ id: popup, title: 'Solution Explorer', component: SolutionExplorer, width: 380, height: 720 }]
+}
+
 export default function activate(a: ExtensionAPI) {
   setApi(a)
+  // The popup's window is only the view.
+  if (a.ui.inPopup) {
+    a.register({ popups: popups() })
+    follow()
+    return
+  }
+  serve({ moveTabs, closeTabs })
   listenDotnet()
 
   let logNote = ''
@@ -79,6 +92,10 @@ export default function activate(a: ExtensionAPI) {
   const csharpProject = () => !!store.workspace && (store.workspace.kind !== 'folder' || store.solutions.length > 0)
   const unityProject = () => store.workspace?.kind === 'unity' || store.workspace?.kind === 'upm'
   const showExplorer = (view = views.solution) => {
+    if (store.popup && view === views.solution) {
+      void api.ui.openPopup!(popup).catch((err) => fail('Solution Explorer', err))
+      return
+    }
     store.ui.solutionTab = view === views.assemblies ? 'graph' : 'solution'
     if (sidebar) {
       api.ide.sidebarOpen = true
@@ -87,15 +104,41 @@ export default function activate(a: ExtensionAPI) {
     } else show(panels.solution)
   }
 
-  void api.settings().then((s) => (store.showGenerated = s.values.explorerShowGenerated === 'true'))
+  // place puts the Solution Explorer where the setting says: in a window of
+  // its own, or back beside the files.
+  let placed = false
+  const place = (own: boolean) => {
+    const moved = placed && own !== store.popup
+    placed = true
+    store.popup = own
+    if (own && api.ide.explorerAlt === views.solution) api.ide.explorerAlt = ''
+    if (!own && api.ui.popupOpen?.(popup)) void api.ui.closePopup?.(popup)
+    if (!moved) return
+    store.solution = null // the popup may have changed it: read again
+    if (csharpProject()) showExplorer()
+  }
+  const readSettings = async () => {
+    const s = await api.settings().catch(() => null)
+    if (!s) return
+    store.showGenerated = s.values.explorerShowGenerated === 'true'
+    place(s.values.solutionExplorerPopup === 'true' && !!api.ui.openPopup)
+  }
+  const settled = readSettings()
+  watch(
+    () => api.ide.settingsOpen,
+    (open) => {
+      if (!open) void readSettings()
+    },
+  )
 
   api.register({
     languages,
     explorerHide: (e) => !store.showGenerated && generated(e),
     sidebar: [
-      { id: views.solution, label: 'Solution Explorer', icon: 'list-tree', component: SolutionExplorer, replaces: 'explorer', when: csharpProject },
+      { id: views.solution, label: 'Solution Explorer', icon: 'list-tree', component: SolutionExplorer, replaces: 'explorer', when: () => csharpProject() && !store.popup },
       { id: views.assemblies, label: 'Assemblies', icon: 'type-hierarchy', component: AssembliesExplorer, replaces: 'explorer', when: unityProject },
     ],
+    popups: popups(),
     panels: sidebar
       ? [{ id: panels.unity, label: 'Unity', component: UnityPanel, busy: () => store.busy.meta }]
       : [
@@ -204,6 +247,18 @@ export default function activate(a: ExtensionAPI) {
       api.ui.setProblems('unity', [])
     },
   })
+
+  // A window of its own opens with the project, once a folder: one the user
+  // closed stays closed.
+  let shown = ''
+  watch(
+    () => (csharpProject() ? store.workspace!.root : ''),
+    (root) => {
+      if (!root || root === shown) return
+      shown = root
+      void settled.then(() => store.popup && showExplorer())
+    },
+  )
 
   // The open folder decides everything: read it again when it changes.
   watch(

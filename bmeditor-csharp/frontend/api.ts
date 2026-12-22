@@ -144,6 +144,10 @@ export const store = reactive({
   busy: { solution: false, assemblies: false, meta: false },
   // Unity's .csproj, .sln and .meta in the Explorer: hidden, as in Visual Studio.
   showGenerated: false,
+  // The Solution Explorer is a window of its own (remote.ts), and there, the
+  // text of the tab its Inspector shows.
+  popup: false,
+  inspected: null as { id: string; text: string } | null,
   // Which tab each panel shows, and the folder New Script is open for.
   // selectedProject is the project the Solution Explorer has selected, whose
   // Properties show.
@@ -167,7 +171,9 @@ export function log(text: string, stream: 'info' | 'stderr' = 'info') {
 export function fail(title: string, err: unknown) {
   const f = api.ui.failureOf(err)
   log(`${title}: ${f.message}`, 'stderr')
-  api.ui.toastFailure(title, f)
+  // A popup draws no notices: the main window does.
+  if (api.ui.inPopup) api.ui.toast('error', title, f.message)
+  else api.ui.toastFailure(title, f)
 }
 
 export function clear() {

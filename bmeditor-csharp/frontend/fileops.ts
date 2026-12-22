@@ -1,4 +1,5 @@
 import { api, call, dirname, fail, loadSolution, openPath, store } from './api'
+import { inMain } from './remote'
 import type { Node } from './tree'
 
 // The Solution Explorer's New File, New Folder, Rename, Delete and Move: the
@@ -68,8 +69,9 @@ export function canDrop(node: Node, target: Node): boolean {
   return true
 }
 
-// follow moves the tabs on from, and on its .meta, to where it went.
-function follow(from: string, to: string) {
+// moveTabs moves the tabs on from, and on its .meta, to where it went.
+export function moveTabs(from: string, to: string) {
+  if (inMain('moveTabs', from, to)) return
   api.session.renamed?.(from, to)
   api.session.renamed?.(from + '.meta', to + '.meta')
 }
@@ -89,21 +91,25 @@ export async function rename(n: Node, name: string) {
   if (!r?.path) return
   // An editor without renamed opens the file at its new name instead, as
   // before.
-  if (api.session.renamed) follow(from, r.path)
+  if (api.session.renamed) moveTabs(from, r.path)
   else if (n.kind === 'file') void openPath(r.path)
 }
 
 export async function move(n: Node, target: Node) {
   const from = placeOf(n)
   const r = await run('Move', 'asset.move', { path: from, dir: target.dir }, 'Moved')
-  if (r?.path) follow(from, r.path)
+  if (r?.path) moveTabs(from, r.path)
 }
 
 // remove deletes a file or folder with its .meta; the tabs on what was
 // deleted close.
 export async function remove(n: Node) {
   const path = placeOf(n)
-  if (!(await run('Delete', 'asset.delete', { path }, 'Deleted'))) return
+  if (await run('Delete', 'asset.delete', { path }, 'Deleted')) await closeTabs(path)
+}
+
+export async function closeTabs(path: string) {
+  if (inMain('closeTabs', path)) return
   // As the editor's Explorer does: the file is gone, its changes with it.
   for (const tab of [...api.ide.tabs]) {
     if (!tab.path || !(under(tab.path, path) || tab.path === path + '.meta')) continue

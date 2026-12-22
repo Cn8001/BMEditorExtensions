@@ -4,6 +4,17 @@ Each version of the C# extension, newest first. The section of a version
 becomes the notes of its release, and a version is published only when it
 has a section here.
 
+## 0.2.0
+
+- The Solution Explorer can be a window of its own, to keep on another
+  screen: turn on Solution Explorer in a window of its own, the first
+  setting on the extension's page in Settings. Everything it does beside the files works
+  there too, with Properties and the Inspector under it. It opens with the
+  project, and Ctrl+Alt+L brings it back. The Assemblies view stays beside
+  the files.
+- Showing Unity's generated files in the Explorer takes effect when
+  Settings closes, not at the next start.
+
 ## 0.1.9
 
 - The Solution Explorer makes, renames, deletes and moves files, as the

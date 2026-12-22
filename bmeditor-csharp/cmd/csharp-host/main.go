@@ -80,6 +80,12 @@ type none struct{}
 
 func register(s *host.Server, st *state) {
 	registerDotnet(s, st)
+
+	// What the main window and the Solution Explorer in a window of its own
+	// say to each other (frontend/remote.ts).
+	s.Handle("ui.do", func(_ context.Context, raw json.RawMessage) (any, error) { return nil, s.Notify("csharp/do", raw) })
+	s.Handle("ui.tell", func(_ context.Context, raw json.RawMessage) (any, error) { return nil, s.Notify("csharp/view", raw) })
+
 	s.Handle("workspace", handler(s, func(_ context.Context, root string, _ none) (any, error) {
 		w := unity.Detect(root)
 		sln := dotnet.Candidates(root, projectRelative(s, s.Context().Setting("solution")))

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"bmeditor-csharp/bmext/host"
 	"bmeditor-csharp/internal/dotnet"
@@ -13,6 +14,11 @@ import (
 )
 
 func connect(t *testing.T, folder string) *host.Client {
+	t.Helper()
+	return connectWith(t, folder, nil)
+}
+
+func connectWith(t *testing.T, folder string, onNotify func(method string, params json.RawMessage)) *host.Client {
 	t.Helper()
 	s := host.New()
 	register(s, &state{})
@@ -23,7 +29,7 @@ func connect(t *testing.T, folder string) *host.Client {
 		fromServer.Close()
 	}()
 	t.Cleanup(func() { fromClient.Close() })
-	c := host.NewClient(toClient, fromClient, nil)
+	c := host.NewClient(toClient, fromClient, onNotify)
 	if _, err := c.Call(t.Context(), "initialize", host.Context{Folder: folder}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +71,29 @@ func TestMethods_OnASolutionFolder(t *testing.T) {
 	kinds := call[[]map[string]string](t, c, "script.kinds", nil)
 	if len(kinds) != len(unity.ScriptKinds) {
 		t.Errorf("kinds = %v", kinds)
+	}
+}
+
+func TestUI_WhatOneWindowSaysReachesTheOther(t *testing.T) {
+	// Arrange
+	type note struct{ method, params string }
+	notes := make(chan note, 2)
+	c := connectWith(t, "", func(method string, params json.RawMessage) { notes <- note{method, string(params)} })
+
+	// Act
+	call[any](t, c, "ui.do", map[string]string{"action": "tell"})
+	call[any](t, c, "ui.tell", map[string]string{"solutionPath": "/w/Game.sln"})
+
+	// Assert
+	for _, want := range []note{{"csharp/do", `{"action":"tell"}`}, {"csharp/view", `{"solutionPath":"/w/Game.sln"}`}} {
+		select {
+		case got := <-notes:
+			if got != want {
+				t.Errorf("heard %v, want %v", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the other window heard nothing")
+		}
 	}
 }
 

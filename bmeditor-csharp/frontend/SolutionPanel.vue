@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { api, basename, call, fail, loadAssemblies, loadSolution, openPath, rel, sep, setShowGenerated, store } from './api'
 import { canDelete, canDrop, canRename, move, nameOf, newFile, newFolder, placeOf, remove, rename, validName } from './fileops'
 import { tail } from './paths'
+import { inMain } from './remote'
 import { expandable, packageCount, pathTo, solutionTree, walk, type Node, type Row } from './tree'
 import Graph from './Graph.vue'
 
@@ -215,7 +216,7 @@ function entries(n: Node): MenuEntry[] {
   if (n.kind === 'solution') {
     out.push({ label: 'Collapse All', icon: 'collapse-all', run: collapseAll })
     if (store.workspace?.kind === 'unity') {
-      out.push({ label: "Show Unity's Generated Files in Explorer", icon: 'eye', checked: store.showGenerated, run: () => setShowGenerated(!store.showGenerated) })
+      out.push({ label: "Show Unity's Generated Files in Explorer", icon: 'eye', checked: store.showGenerated, run: () => inMain('setShowGenerated', !store.showGenerated) || setShowGenerated(!store.showGenerated) })
     }
   }
   return out
@@ -245,18 +246,19 @@ function askText(a: { kind: Asking; node: Node }): string {
     case 'folder':
       return 'New folder in ' + name
     case 'rename':
-      return api.ui.prompt ? 'Rename ' + name : 'Rename ' + name + ' to'
+      return api.ui.prompt && !api.ui.inPopup ? 'Rename ' + name : 'Rename ' + name + ' to'
   }
   const meta = store.workspace?.kind === 'unity' ? ', with its .meta' : ''
   return `Delete ${name}${a.node.kind === 'folder' ? ' and everything in it' : ''}${meta}?`
 }
 
 // ask asks in the editor's own box and question, as its Explorer does
-// (BMEditor 0.2.0), else in the bar over the tree.
+// (BMEditor 0.2.0), else in the bar over the tree. A popup's window does
+// not draw the editor's box.
 async function ask(kind: Asking, node: Node) {
   const value = kind === 'rename' ? nameOf(node) : ''
   const ui = api.ui
-  if (naming(kind) && ui.prompt) {
+  if (naming(kind) && ui.prompt && !ui.inPopup) {
     const placeholder = kind === 'folder' ? 'folder name' : kind === 'file' ? 'file name, e.g. README.md' : undefined
     let name = await ui.prompt({ title: askText({ kind, node }), placeholder, value })
     while (name !== null && name.trim() && validName(name.trim())) {
@@ -266,7 +268,7 @@ async function ask(kind: Asking, node: Node) {
     if (name?.trim()) await act({ kind, node, value: name.trim() })
     return
   }
-  if (!naming(kind) && ui.ask) {
+  if (!naming(kind) && ui.ask && !ui.inPopup) {
     const choice = await ui.ask({ title: askText({ kind, node }), message: [rel(placeOf(node)) || placeOf(node)], actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'yes', label: 'Delete', primary: true }] })
     if (choice === 'yes') await act({ kind, node, value: '' })
     return

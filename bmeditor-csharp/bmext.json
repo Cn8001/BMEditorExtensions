@@ -1,7 +1,7 @@
 {
   "name": "csharp",
   "displayName": "bmeditor-csharp",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "description": "C# for Unity and UPM packages: a Solution Explorer, the assembly graph, an Inspector for .asmdef and package.json, Unity's compile errors in Problems, .meta and GUID tools, script templates and Unity message completion, with csharp-ls.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.5" },
@@ -59,6 +59,14 @@
     }
   ],
   "settings": [
+    {
+      "key": "solutionExplorerPopup",
+      "label": "Solution Explorer in a window of its own",
+      "description": "Open the Solution Explorer as a popup window you can move anywhere, instead of beside the files.",
+      "type": "boolean",
+      "default": "false",
+      "style": "switch"
+    },
     {
       "key": "unityEditorLog",
       "label": "Unity Editor.log",
