@@ -82,7 +82,11 @@ func TestLLDB_DebugsAModuleWithScopedBreakpoints(t *testing.T) {
 	}
 
 	// Act: break on main and in the module.
-	e.call("initialize", map[string]any{"adapterID": "lldb", "linesStartAt1": true})
+	// As the editor sends it: lldb-dap 21 refuses one without pathFormat.
+	e.call("initialize", map[string]any{
+		"clientID": "bmeditor", "clientName": "bmeditor", "adapterID": "c/lldb", "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path",
+		"supportsVariableType": true, "supportsVariablePaging": true, "supportsRunInTerminalRequest": false,
+	})
 	launched := e.send("launch", map[string]any{"program": filepath.Join(root, "UnrealEditor"), "cwd": root})
 	e.output("symbols.load-on-demand true")
 	e.next("initialized", func(m map[string]any) bool { return m["event"] == "initialized" })
