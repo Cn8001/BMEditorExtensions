@@ -12,7 +12,7 @@ import { resetTests } from './tests'
 // C or web project's toolbar.
 export function ours(): boolean {
   const kind = (api.ide.project as { kind?: string } | null | undefined)?.kind
-  if (kind === 'python' || kind === 'python-scripts') return true
+  if (kind === 'python') return true
   return (!kind || kind === 'empty') && !!store.project?.python
 }
 

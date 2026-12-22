@@ -15,8 +15,7 @@
     {"id": "debugpy", "label": "Python", "languages": ["python"], "command": ["./bin/python-host", "dap"], "transport": "stdio", "install": "Reload the window. The extension installs debugpy by itself.", "entry": "stopOnEntry", "stdinArg": "stdinFrom", "launch": {"program": "${file}", "cwd": "${fileDirname}"}}
   ],
   "projectKinds": [
-    {"kind": "python", "label": "Python", "title": "Python project", "text": "A Python app with uv, tests and a pyproject.toml.", "icon": "icon.svg", "folder": "PythonProject", "detect": ["pyproject.toml", "uv.lock", "requirements.txt", "setup.py", "setup.cfg", "Pipfile", "manage.py"], "template": "templates/app", "open": ["main.py"]},
-    {"kind": "python-scripts", "label": "Python scripts", "title": "Python scripts", "text": "A script and a requirements.txt, for pip or uv.", "icon": "icon.svg", "folder": "PythonScripts", "template": "templates/scripts", "open": ["main.py"]}
+    {"kind": "python", "label": "Python", "title": "Python project", "text": "A Python app with uv, tests and a pyproject.toml.", "icon": "icon.svg", "folder": "PythonProject", "detect": ["pyproject.toml", "uv.lock", "requirements.txt", "setup.py", "setup.cfg", "Pipfile", "manage.py"], "template": "templates/app", "open": ["main.py"]}
   ],
   "settings": [
     {"key": "manager", "label": "Package manager", "description": "Auto uses uv's project commands where there is a uv.lock or [tool.uv], else uv pip when uv is there, else pip.", "scope": "both", "default": "auto", "options": [{"value": "auto", "label": "Auto"}, {"value": "uv", "label": "uv"}, {"value": "pip", "label": "pip"}]},

@@ -7,8 +7,8 @@ What it brings stays in its own data folder, never in your environments.
 
 ## Start
 
-Open a folder with Python in it, or make a new project: **Python** (uv,
-pytest) or **Python scripts** (requirements.txt). The first Python file
+Open a folder with Python in it, or make a new **Python**
+project (uv, pytest). The first Python file
 opened installs the language server, about 300 MB; Output shows how it goes.
 
 | Keys | |
