@@ -81,7 +81,7 @@ function make() {
     <div v-if="store.project!.missing.length" class="notice">
       <i class="codicon codicon-warning warn" />
       <span class="grow">Not installed: {{ store.project!.missing.slice(0, 6).join(', ') }}{{ store.project!.missing.length > 6 ? ` and ${store.project!.missing.length - 6} more` : '' }}</span>
-      <button class="primary" :disabled="!!store.job" @click="installRequirements(file)">Install requirements</button>
+      <button class="primary" :disabled="!!store.job" @click="uvProject ? job('sync') : installRequirements(file)">{{ uvProject ? 'uv sync' : 'Install requirements' }}</button>
     </div>
     <div class="bar">
       <form class="add" @submit.prevent="install">

@@ -9,6 +9,7 @@
   downloaded by uv when there is none.
 - Packages with uv or pip: install, upgrade, uninstall, check for updates.
   A quick fix installs the package of an import that is missing.
+  A uv project (uv.lock) without its .venv is offered uv sync.
 - requirements.txt: install it, see what is missing, and create it from the
   environment or from the project's imports.
 - Run configurations for files, modules, pytest, Django, Flask, FastAPI and

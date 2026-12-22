@@ -151,6 +151,9 @@ type env struct {
 	py   interp.Interpreter
 	err  error // why there is no interpreter
 	man  pkgs.Manager
+	// setup says that a uv project has no environment of its own yet: uv
+	// sync makes it.
+	setup bool
 }
 
 func (st *state) env(ctx context.Context) (env, error) {
@@ -161,6 +164,11 @@ func (st *state) env(ctx context.Context) (env, error) {
 	e := env{root: root, set: st.settings(root)}
 	e.py, e.err = interp.Pick(ctx, root, e.set.Interpreter)
 	e.man = pkgs.Choose(root, e.set.Manager, st.tools(e.set).FindUV())
+	// Another project's active environment is not this one's, and uv sync
+	// would empty it of what this project does not need.
+	if e.man.Kind == pkgs.UVProject && e.set.Interpreter == "" && !(e.py.Local && e.py.Venv) {
+		e.setup, e.py.Venv, e.py.Conda = true, false, false
+	}
 	return e, nil
 }
 
@@ -206,7 +214,8 @@ type project struct {
 	ConfigProblem  string              `json:"configProblem,omitempty"`
 	Selected       string              `json:"selected"`
 	Requirements   []string            `json:"requirements"`
-	Missing        []string            `json:"missing"` // of requirements.txt, not installed
+	Missing        []string            `json:"missing"` // required and not installed
+	Setup          bool                `json:"setup"`   // a uv project without its environment
 	Framework      string              `json:"framework"`
 	Running        string              `json:"running"`
 	Job            string              `json:"job"`
@@ -216,7 +225,7 @@ type project struct {
 }
 
 func (st *state) project(ctx context.Context, e env) (project, error) {
-	p := project{Root: e.root, Python: hasPython(e.root), Manager: e.man.Kind, Requirements: reqs.Files(e.root), Missing: []string{}, Running: st.programs.Running()}
+	p := project{Root: e.root, Python: hasPython(e.root), Manager: e.man.Kind, Setup: e.setup, Requirements: reqs.Files(e.root), Missing: []string{}, Running: st.programs.Running()}
 	st.mu.Lock()
 	p.Job = st.job
 	st.mu.Unlock()
@@ -235,6 +244,11 @@ func (st *state) project(ctx context.Context, e env) (project, error) {
 	for _, c := range p.Configurations {
 		if c.Name == picked {
 			p.Selected = picked
+		}
+	}
+	if e.err == nil && e.man.Kind == pkgs.UVProject && !e.setup {
+		if have, err := pkgs.List(ctx, e.py); err == nil {
+			p.Missing = reqs.Missing(reqs.Project(e.root), have)
 		}
 	}
 	if e.err == nil && len(p.Requirements) > 0 && e.man.Kind != pkgs.UVProject {

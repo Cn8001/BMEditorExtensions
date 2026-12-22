@@ -41,6 +41,7 @@ export interface Project {
   selected: string
   requirements: string[]
   missing: string[]
+  setup?: boolean // a uv project whose .venv is not there yet
   framework: string
   running: string
   job: string
@@ -123,9 +124,12 @@ export async function load(): Promise<void> {
     store.project = p
     if (p.changed) void restartServer()
     if (p.configProblem) api.ui.output(p.configProblem, 'stderr')
-    if (p.python && p.missing.length && p.interpreter?.local && !told.has(p.root)) {
+    if (p.setup && !told.has(p.root)) {
       told.add(p.root)
-      api.ui.toast('info', `${p.missing.length} of the project's requirements ${p.missing.length === 1 ? 'is' : 'are'} not installed`, 'Python panel, Packages: Install requirements')
+      api.ui.toast('info', 'uv project without an environment', 'Python panel: Set up with uv sync')
+    } else if (p.python && p.missing.length && p.interpreter?.local && !told.has(p.root)) {
+      told.add(p.root)
+      api.ui.toast('info', `${p.missing.length} of the project's requirements ${p.missing.length === 1 ? 'is' : 'are'} not installed`, p.manager === 'uv project' ? 'Python panel, Packages: uv sync' : 'Python panel, Packages: Install requirements')
     }
   } catch (err) {
     if (mine !== loads) return

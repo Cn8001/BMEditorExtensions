@@ -10,6 +10,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -668,12 +669,24 @@ func (r *relay) fromServer(c *child, gen int, body []byte) {
 			Message string `json:"message"`
 		}
 		if json.Unmarshal(m.Params, &p) == nil && p.Type == 1 {
+			p.Message = explain(p.Message)
 			fmt.Fprintf(r.o.log, "%s: %s\n", c.name, p.Message)
 		}
 	case strings.HasPrefix(m.Method, "pyright/"):
 	default:
 		_ = r.out.Write(body)
 	}
+}
+
+var noVenv = regexp.MustCompile(`venv (\S+) subdirectory not found in venv path`)
+
+// explain says what to do about an environment that the project's pyright
+// settings name and that was not made yet: a fresh clone, not a fault.
+func explain(message string) string {
+	if m := noVenv.FindStringSubmatch(message); m != nil {
+		return "the project's settings name the environment " + m[1] + ", which is not there yet. Create it in the Python panel (uv sync in a uv project); until then imports of its packages are not found."
+	}
+	return message
 }
 
 func (r *relay) answered(c *child, m message) {

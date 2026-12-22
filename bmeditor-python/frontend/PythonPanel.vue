@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { store, type View } from './api'
-import { stop } from './jobs'
+import { job, stop } from './jobs'
 import { outcomeOf, tests } from './tests'
 import ConfigurationsTab from './ConfigurationsTab.vue'
 import EnvironmentsTab from './EnvironmentsTab.vue'
@@ -20,6 +20,10 @@ const views: { id: View; label: string; component: object }[] = [
 ]
 const view = computed(() => views.find((v) => v.id === store.view)!)
 const failed = computed(() => outcomeOf([...tests.all.values()]) === 'failed')
+function setUp() {
+  store.view = 'packages'
+  void job('sync')
+}
 const python = computed(() => store.project?.interpreter)
 </script>
 
@@ -35,7 +39,12 @@ const python = computed(() => store.project?.interpreter)
       <button v-if="python" class="python" :title="python.path" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
     </nav>
     <p v-if="!store.project" class="empty">Open a folder with Python files.</p>
-    <component :is="view.component" v-else class="view" />
+    <div v-if="store.project?.setup && !store.job" class="notice">
+      <i class="codicon codicon-warning warn" />
+      <span class="grow">This uv project has no environment yet. uv sync creates .venv and installs its packages.</span>
+      <button class="primary" @click="setUp">Set up with uv sync</button>
+    </div>
+    <component :is="view.component" v-if="store.project" class="view" />
   </div>
 </template>
 

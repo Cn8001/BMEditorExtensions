@@ -96,6 +96,25 @@ describe('the project', () => {
     expect(f.toasts).toEqual([])
   })
 
+  it('sets a uv project up before it runs', async () => {
+    const f = await start('python', project({ setup: true, manager: 'uv project', interpreter: null }))
+    expect(f.toasts).toEqual(['uv project without an environment'])
+    const w = mount(PythonPanel)
+    expect(w.text()).toContain('Set up with uv sync')
+    w.unmount()
+    f.api.ui.ask = async () => 'sync'
+    let made = false
+    f.answers.sync = () => {
+      made = true
+      queueMicrotask(() => f.notify('py/job-end', { name: 'Sync', error: '' }))
+    }
+    f.answers.run = () => {
+      if (!made) throw { code: 'NEED_SETUP', message: 'no .venv' }
+    }
+    await run()
+    expect(called(f, 'run').length).toBe(2)
+  })
+
   it('answers how a job ended and restarts the language server', async () => {
     const f = await start()
     f.answers.install = () => void queueMicrotask(() => f.notify('py/job-end', { name: 'Install x', error: 'uv failed' }))

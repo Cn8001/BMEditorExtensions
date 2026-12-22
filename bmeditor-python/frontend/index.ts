@@ -37,7 +37,7 @@ function menu(): ProjectAction[] {
     { label: 'Attach to host:port…', icon: 'plug', run: attachPort, enabled: ready },
     { label: 'Attach to a Process…', icon: 'server-process', run: () => show('profile') },
     { label: 'Packages', icon: 'package', run: () => show('packages') },
-    { label: 'Environments', icon: 'vm', title: () => (p?.interpreter ? `Python ${p.interpreter.version}` : 'None'), run: () => show('environments') },
+    { label: 'Environments', icon: 'vm', title: () => (p?.setup ? 'Not set up' : p?.interpreter ? `Python ${p.interpreter.version}` : 'None'), run: () => show('environments') },
   ]
 }
 

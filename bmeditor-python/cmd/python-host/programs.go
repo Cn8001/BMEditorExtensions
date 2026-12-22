@@ -75,6 +75,9 @@ type target struct {
 }
 
 func (st *state) resolve(e env, t target, p runconf.Purpose) (runconf.Launch, error) {
+	if e.setup {
+		return runconf.Launch{}, errSetup
+	}
 	if e.err != nil {
 		return runconf.Launch{}, &host.Error{Code: "NEED_ENV", Message: e.err.Error()}
 	}
@@ -96,11 +99,16 @@ func (st *state) resolve(e env, t target, p runconf.Purpose) (runconf.Launch, er
 	return runconf.Launch{}, fmt.Errorf("there is no run configuration named %s", t.Name)
 }
 
+var errSetup = &host.Error{Code: "NEED_SETUP", Message: "This uv project has no environment yet. uv sync creates .venv and installs what uv.lock and pyproject.toml name."}
+
 type testParams struct {
 	IDs []string `json:"ids"`
 }
 
 func (st *state) tests(e env, ids []string, collect bool) (runconf.Launch, error) {
+	if e.setup {
+		return runconf.Launch{}, errSetup
+	}
 	if e.err != nil {
 		return runconf.Launch{}, &host.Error{Code: "NEED_ENV", Message: e.err.Error()}
 	}

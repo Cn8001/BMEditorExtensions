@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BurntSushi/toml"
+
 	"bmeditor-python/internal/interp"
 	"bmeditor-python/internal/pkgs"
 )
@@ -61,7 +63,27 @@ func read(path string, seen map[string]bool) ([]Requirement, error) {
 	if err != nil {
 		return nil, err
 	}
-	text := strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(string(b), "\ufeff"), "\r\n", "\n"), "\\\n", " ")
+	return parse(string(b), path, seen)
+}
+
+// Project are the dependencies pyproject.toml names, without its extras
+// and groups: those may be left out on purpose.
+func Project(root string) []Requirement {
+	var p struct {
+		Project struct {
+			Dependencies []string `toml:"dependencies"`
+		} `toml:"project"`
+	}
+	path := filepath.Join(root, "pyproject.toml")
+	if _, err := toml.DecodeFile(path, &p); err != nil {
+		return nil
+	}
+	out, _ := parse(strings.Join(p.Project.Dependencies, "\n"), path, map[string]bool{})
+	return out
+}
+
+func parse(b, path string, seen map[string]bool) ([]Requirement, error) {
+	text := strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(b, "\ufeff"), "\r\n", "\n"), "\\\n", " ")
 	var out []Requirement
 	for l := range strings.Lines(text) {
 		l = strings.TrimSpace(l)

@@ -123,7 +123,13 @@ async function begun(title: string, start: () => Promise<unknown>): Promise<bool
     const f = api.ui.failureOf(err)
     let again = false
     if (f.code === 'NEED_ENV') again = await offerEnvironment(err)
-    else if (f.code === 'NO_PYTEST') {
+    else if (f.code === 'NEED_SETUP') {
+      const answer = await api.ui.ask?.({ title: 'Set up the uv project?', message: [f.message], actions: [{ id: 'sync', label: 'Run uv sync', primary: true }] })
+      if (answer === 'sync') {
+        show('packages')
+        again = await job('sync')
+      }
+    } else if (f.code === 'NO_PYTEST') {
       const answer = await api.ui.ask?.({ title: 'Install pytest?', message: [f.message], actions: [{ id: 'install', label: 'Install pytest', primary: true }] })
       again = answer === 'install' && (await job('install', { names: ['pytest'], dev: true }))
     } else fail(title, err)

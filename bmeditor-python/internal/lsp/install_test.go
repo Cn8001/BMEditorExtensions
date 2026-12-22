@@ -75,3 +75,12 @@ func TestInstallFixes(t *testing.T) {
 	}
 	e.wait("its answer", func(m message) bool { return string(m.ID) == "9999" && m.Error == nil })
 }
+
+func TestExplainsAMissingEnvironment(t *testing.T) {
+	if got := explain("venv .venv subdirectory not found in venv path /w."); !strings.Contains(got, "not there yet") {
+		t.Error(got)
+	}
+	if got := explain("other"); got != "other" {
+		t.Error(got)
+	}
+}

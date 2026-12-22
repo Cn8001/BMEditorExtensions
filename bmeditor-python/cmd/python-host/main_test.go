@@ -201,7 +201,6 @@ func TestRequirementsWithPip(t *testing.T) { requirements(t, "pip") }
 // The template as New Project makes it: sync, test, run with input,
 // profile, stop.
 func TestUVProject(t *testing.T) {
-	t.Parallel()
 	testkit.Tools(t)
 	root := t.TempDir()
 	if err := os.CopyFS(root, os.DirFS("../../templates/app")); err != nil {
@@ -213,9 +212,26 @@ func TestUVProject(t *testing.T) {
 		"spin.py":        "def spin():\n    while True: sum(range(500))\nspin()\n",
 	})
 	s := begin(t, root, t.TempDir(), nil)
-	s.job("sync", nil)
+	// Another project's environment is active: it must be left alone.
+	other := testkit.Venv(t, t.TempDir(), "six")
+	t.Setenv("VIRTUAL_ENV", other.Prefix)
 	var p project
 	s.call("project", nil, &p)
+	if !p.Setup || p.Manager != pkgs.UVProject {
+		t.Fatalf("before uv sync: %+v", p)
+	}
+	if _, err := s.try("run", target{File: filepath.Join(root, "main.py")}); code(err) != "NEED_SETUP" {
+		t.Errorf("run without an environment: %v", err)
+	}
+	s.job("sync", nil)
+	if have, err := pkgs.List(testkit.Context(t), other); err != nil || len(have) != 1 {
+		t.Errorf("the other environment has %v, %v", have, err)
+	}
+	p = project{}
+	s.call("project", nil, &p)
+	if p.Setup || p.Interpreter == nil || !p.Interpreter.Local {
+		t.Fatalf("after uv sync: %+v", p)
+	}
 	if p.Manager != pkgs.UVProject || p.Framework != "pytest" || !p.Python {
 		t.Fatalf("project %+v", p)
 	}

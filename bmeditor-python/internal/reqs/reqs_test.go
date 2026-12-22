@@ -25,6 +25,15 @@ func TestReadAndMissing(t *testing.T) {
 	}
 }
 
+func TestProject(t *testing.T) {
+	dir := t.TempDir()
+	testkit.Write(t, dir, map[string]string{"pyproject.toml": "[project]\nname='x'\ndependencies=['django>=6.1,<6.2', 'allauth[mfa,x]==65.19', \"win ; sys_platform == 'win32'\"]\n"})
+	got := Missing(Project(dir), []pkgs.Package{{Name: "Django", Version: "6.1"}})
+	if !slices.Equal(got, []string{"allauth"}) && !slices.Equal(got, []string{"allauth==65.19"}) {
+		t.Errorf("missing %v", got)
+	}
+}
+
 func TestFreeze(t *testing.T) {
 	have := []pkgs.Package{{Name: "idna", Version: "3.6"}, {Name: "requests", Version: "2.0", Top: true}}
 	if got := Freeze(have, false); got != "requests==2.0\n" {
