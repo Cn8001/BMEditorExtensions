@@ -1,0 +1,81 @@
+{
+  "name": "unreal",
+  "displayName": "Unreal Engine",
+  "version": "0.1.0",
+  "description": "What the C/C++ extension leaves out of an Unreal project: its settings filled in by themselves, attaching the debugger to the running editor or game, packaging, project files, new C++ classes and the log.",
+  "icon": "icon.svg",
+  "engines": {
+    "bmeditor": ">=0.1.10"
+  },
+  "languages": [
+    {
+      "id": "uproject",
+      "label": "Unreal Project",
+      "extensions": [
+        ".uproject"
+      ],
+      "icon": "icon.svg",
+      "color": "#5b9dd9",
+      "grammar": "json"
+    }
+  ],
+  "settings": [
+    {
+      "key": "autoSetup",
+      "label": "Set up C/C++ for Unreal projects by itself",
+      "description": "When a project with C++ code opens and the C/C++ extension has no settings for it, write them into its .bmproj: F5 then builds the editor and debugs it with the project open. Settings you made stay.",
+      "type": "boolean",
+      "default": "true",
+      "style": "switch"
+    },
+    {
+      "key": "enginePath",
+      "label": "Engine folder",
+      "description": "The folder that holds Engine. Empty: the engine the .uproject names, as Unreal's own launcher finds it.",
+      "type": "path",
+      "scope": "both"
+    },
+    {
+      "key": "debugger",
+      "label": "Debugger to attach with",
+      "description": "One of the C/C++ extension's.",
+      "scope": "both",
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (GDB 14+ on Linux, else LLDB)"
+        },
+        {
+          "value": "lldb",
+          "label": "LLDB"
+        },
+        {
+          "value": "gdb",
+          "label": "GDB"
+        }
+      ]
+    },
+    {
+      "key": "editorArgs",
+      "label": "Unreal Editor arguments",
+      "description": "Added when the extension starts the editor or the game.",
+      "scope": "both",
+      "placeholder": "-log"
+    }
+  ],
+  "frontend": {
+    "script": "frontend/index.js",
+    "style": "frontend/style.css"
+  },
+  "backend": {
+    "command": "bin/unreal-host"
+  },
+  "build": {
+    "command": [
+      "make",
+      "dist"
+    ],
+    "output": "dist"
+  }
+}
