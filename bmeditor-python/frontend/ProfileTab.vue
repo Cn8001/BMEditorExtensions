@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { api, call, fail, open, relative, store } from './api'
-import { attachProcess, idle, profile } from './jobs'
+import { call, fail, open, relative, store } from './api'
+import { attachProcess, idle, openProfile, profile, setProfile } from './jobs'
 import FlameGraph from './FlameGraph.vue'
-import { bytes, functions, percent, profiles, type Profile } from './profile'
+import { bytes, functions, percent, profiles } from './profile'
 
 const p = computed(() => profiles.current)
 const view = ref<'flame' | 'functions' | 'lines'>('flame')
@@ -39,15 +39,6 @@ async function spy(pid: number, title: string) {
     fail('Profile process', err)
   }
 }
-async function openFile() {
-  const file = await api.ui.prompt?.({ title: 'A py-spy recording made with --format raw', value: `${store.project?.root}/profile.txt` })
-  if (!file) return
-  try {
-    profiles.current = await call<Profile>('openProfile', { file })
-  } catch (err) {
-    fail('Open profile', err)
-  }
-}
 </script>
 
 <template>
@@ -56,7 +47,7 @@ async function openFile() {
       <button :disabled="!idle()" @click="profile('cpu')"><i class="codicon codicon-flame" />Time</button>
       <button :disabled="!idle()" @click="profile('mem')"><i class="codicon codicon-graph" />Memory</button>
       <button :class="{ on: attach }" @click="list"><i class="codicon codicon-server-process" />Running process</button>
-      <button @click="openFile"><i class="codicon codicon-folder-opened" />Open…</button>
+      <button @click="openProfile()"><i class="codicon codicon-folder-opened" />Open…</button>
       <template v-if="p && !attach">
         <span class="grow" />
         <template v-if="p.kind === 'cpu'">
@@ -70,7 +61,7 @@ async function openFile() {
           <button :class="{ on: when === 'atPeak' }" @click="when = 'atPeak'">Near the peak</button>
           <button :class="{ on: when === 'atEnd' }" @click="when = 'atEnd'">At the end</button>
         </template>
-        <button title="Close the profile and its notes in the editor" @click="profiles.current = null"><i class="codicon codicon-close" /></button>
+        <button title="Close the profile and its notes in the editor" @click="setProfile(null)"><i class="codicon codicon-close" /></button>
       </template>
     </div>
     <div v-if="attach" class="scroll">

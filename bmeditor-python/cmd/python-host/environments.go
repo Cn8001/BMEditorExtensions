@@ -294,11 +294,19 @@ func (st *state) registerEnvironments() {
 			}
 			p.Path = i.Path
 		}
-		return nil, st.pick(e.root, func(k *picks) { k.Interpreter = p.Path })
+		if err := st.pick(e.root, func(k *picks) { k.Interpreter = p.Path }); err != nil {
+			return nil, err
+		}
+		st.changed(true)
+		return nil, nil
 	})
 	handle(st, "createEnvironment", func(_ context.Context, e env, p createParams) (any, error) { return nil, st.create(e, p) })
 	handle(st, "deleteEnvironment", func(_ context.Context, e env, p struct{ Prefix string }) (any, error) {
-		return nil, st.remove(e, p.Prefix)
+		if err := st.remove(e, p.Prefix); err != nil {
+			return nil, err
+		}
+		st.changed(true)
+		return nil, nil
 	})
 
 	handle(st, "packages", func(ctx context.Context, e env, _ none) (any, error) {

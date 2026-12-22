@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { store, type View } from './api'
+import { api, dock, openWindow, store, type View } from './api'
 import { job, stop } from './jobs'
+import { popped } from './remote'
 import { outcomeOf, tests } from './tests'
 import ConfigurationsTab from './ConfigurationsTab.vue'
 import EnvironmentsTab from './EnvironmentsTab.vue'
@@ -35,16 +36,21 @@ const python = computed(() => store.project?.interpreter)
       </button>
       <span class="grow" />
       <span v-if="store.running || store.job" class="busy"><i class="codicon codicon-loading codicon-modifier-spin" />{{ store.job || store.title }}</span>
-      <button v-if="store.running || store.job" title="Stop" @click="stop"><i class="codicon codicon-debug-stop bad" />Stop</button>
+      <button v-if="store.running || store.job" title="Stop" @click="stop()"><i class="codicon codicon-debug-stop bad" />Stop</button>
       <button v-if="python" class="python" :title="python.path" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
+      <button v-if="api.ui.inPopup" title="Back to the bottom panel" @click="dock()"><i class="codicon codicon-layout-panel" /></button>
+      <button v-else-if="api.ui.openPopup && !popped()" title="Open in a window of its own" @click="openWindow()"><i class="codicon codicon-link-external" /></button>
     </nav>
-    <p v-if="!store.project" class="empty">Open a folder with Python files.</p>
-    <div v-if="store.project?.setup && !store.job" class="notice">
+    <p v-if="popped()" class="empty">
+      Python is open in a window of its own. <button @click="openWindow()">Show it</button><button @click="dock()">Back to the panel</button>
+    </p>
+    <p v-else-if="!store.project" class="empty">Open a folder with Python files.</p>
+    <div v-if="store.project?.setup && !store.job && !popped()" class="notice">
       <i class="codicon codicon-warning warn" />
       <span class="grow">This uv project has no environment yet. uv sync creates .venv and installs its packages.</span>
       <button class="primary" @click="setUp">Set up with uv sync</button>
     </div>
-    <component :is="view.component" v-if="store.project" class="view" />
+    <component :is="view.component" v-if="store.project && !popped()" class="view" />
   </div>
 </template>
 

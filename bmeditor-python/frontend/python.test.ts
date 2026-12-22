@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { Log, places, store, type Project } from './api'
 import activate, { ours } from './index'
-import { idle, job, run } from './jobs'
+import { idle, interpreterItems, interpreterText, job, pickInterpreter, run } from './jobs'
 import { functions, hotLines, layout, type Profile } from './profile'
 import PythonPanel from './PythonPanel.vue'
 import { fake, tab, type Fake } from './test/fake'
@@ -37,6 +37,7 @@ async function start(kind = 'python', p = project()): Promise<Fake> {
   f.answers.packages = () => [{ name: 'idna', version: '3.6', summary: 'IDNA', requires: [], top: true }]
   f.answers.interpreters = () => ({ found: [p.interpreter], download: ['3.13'] })
   store.running = store.job = store.jobError = ''
+  store.debugging = false
   activate(f.api)
   await settle()
   return f
@@ -146,6 +147,77 @@ describe('the project', () => {
     expect(idle()).toBe(false)
     f.notify('py/exit', { what: 'run', code: 0, error: '' })
     expect(idle()).toBe(true)
+  })
+})
+
+describe('the status bar', () => {
+  it('shows the Python in use and changes it', async () => {
+    const f = await start()
+    const other = { ...project().interpreter!, path: '/usr/bin/python3', version: '3.13.1', venv: false, kind: 'system', local: false }
+    f.answers.interpreters = () => ({ found: [project().interpreter, other] })
+    f.answers.setInterpreter = () => null
+    expect(interpreterText()).toBe('3.12.3 (.venv)')
+    const items = await interpreterItems()
+    expect(items.slice(0, 2).map((i) => [i.label, i.icon])).toEqual([['Python 3.12.3 (.venv)', 'check'], ['Python 3.13.1', 'blank']])
+    await pickInterpreter('/usr/bin/python3')
+    expect(called(f, 'setInterpreter')).toEqual([{ path: '/usr/bin/python3' }])
+    f.answers.project = () => project({ interpreter: other })
+    f.notify('py/changed', { environment: true })
+    await settle()
+    expect(interpreterText()).toBe('3.13.1')
+    expect(f.lspRequests.map((r) => r.method)).toContain('bmeditor/restart')
+  })
+})
+
+describe('the panel in a window of its own', () => {
+  it('shows its views in the window while it is open', async () => {
+    const f = await start()
+    let open = true
+    f.api.ui.popupOpen = () => open
+    f.api.ui.openPopup = async () => {}
+    f.api.ui.closePopup = async () => void (open = false)
+    const shown: string[] = []
+    f.api.ui.showPanel = (id) => void shown.push(id)
+    f.answers.run = () => null
+    await run()
+    expect(shown).toEqual([])
+    expect(called(f, 'ui.tell')).toContainEqual({ view: 'run' })
+    const w = mount(PythonPanel)
+    expect(w.text()).toContain('window of its own')
+    await w.findAll('button').find((b) => b.text() === 'Back to the panel')!.trigger('click')
+    await settle()
+    expect(shown).toEqual(['python'])
+    w.unmount()
+  })
+
+  it('does in the main window what the window asks, and answers', async () => {
+    const f = await start()
+    f.answers.run = () => null
+    f.answers['ui.did'] = () => null
+    f.notify('py/do', { id: '1', name: 'run', args: [{ name: 'Web' }] })
+    await vi.waitFor(() => expect(called(f, 'ui.did')).toEqual([{ id: '1', result: null }]))
+    expect(called(f, 'run')).toEqual([{ name: 'Web', file: '/w/app.py' }])
+  })
+
+  it('asks for what it missed, then follows by itself', async () => {
+    const f = await start()
+    f.notify('py/started', { what: 'run', title: 'Web', command: 'python x' })
+    const main = fake('python')
+    main.api.ui.inPopup = true
+    main.answers.project = () => project()
+    main.answers['ui.do'] = (a: any) => void queueMicrotask(() => main.notify('py/did', { id: a.id, result: a.name === 'snapshot' ? { view: 'run', running: 'run', title: 'Web', job: '', jobError: '', debugging: true, output: [{ id: 4, stream: 'stdout', text: 'before' }], jobOutput: [], tests: [], broken: [], collected: false, profile: null } : null }))
+    activate(main.api)
+    await vi.waitFor(() => expect(store.debugging).toBe(true))
+    expect(idle()).toBe(false)
+    main.notify('py/output', { stream: 'stdout', text: 'after\n' })
+    const w = mount(PythonPanel)
+    await settle()
+    expect(w.text()).toContain('before')
+    expect(w.text()).toContain('after')
+    await run()
+    expect(called(main, 'run')).toEqual([])
+    expect(called(main, 'ui.do').map((a: any) => a.name)).toEqual(['snapshot', 'run'])
+    w.unmount()
   })
 })
 

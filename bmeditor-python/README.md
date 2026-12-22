@@ -19,9 +19,12 @@ opened installs the language server, about 300 MB; Output shows how it goes.
 | Shift+Alt+F | Format with Ruff |
 
 The arrow beside Debug picks what Run and Debug start. Everything else is in
-the **Python** panel at the bottom.
+the **Python** panel at the bottom, which its own button opens in a window.
 
 ## Environments and packages
+
+The status bar shows the Python in use, at the right; a click changes it. That
+needs a BMEditor after 0.2.1; before, use the **Environments** tab.
 
 The interpreter is the one picked in **Environments**, else the project's
 `.venv` or `venv`, else the active environment, else the first on PATH.

@@ -152,6 +152,15 @@ func requirements(t *testing.T, manager string) {
 	if have := s.packages(); have["idna"] != "3.6" || have["six"] == "" {
 		t.Errorf("installed %v", have)
 	}
+	// Another window shows the project too: it is told of a change.
+	s.call("setInterpreter", map[string]string{"path": p.Interpreter.Path}, nil)
+	if e := string(s.wait("py/changed")); !strings.Contains(e, `"environment":true`) {
+		t.Errorf("told %s", e)
+	}
+	s.call("ui.tell", map[string]string{"view": "run"}, nil)
+	if e := string(s.wait("py/told")); !strings.Contains(e, "run") {
+		t.Errorf("told %s", e)
+	}
 	s.call("project", nil, &p)
 	if len(p.Missing) != 0 {
 		t.Errorf("still missing %v", p.Missing)

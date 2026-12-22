@@ -17,6 +17,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -246,22 +247,9 @@ func (st *state) project(ctx context.Context, e env) (project, error) {
 			p.Selected = picked
 		}
 	}
-	if e.err == nil && e.man.Kind == pkgs.UVProject && !e.setup {
+	if want := e.requires(); e.err == nil && !e.setup && len(want) > 0 {
 		if have, err := pkgs.List(ctx, e.py); err == nil {
-			p.Missing = reqs.Missing(reqs.Project(e.root), have)
-		}
-	}
-	if e.err == nil && len(p.Requirements) > 0 && e.man.Kind != pkgs.UVProject {
-		main := p.Requirements[0]
-		for _, f := range p.Requirements {
-			if f == "requirements.txt" {
-				main = f
-			}
-		}
-		if want, err := reqs.Read(filepath.Join(e.root, main)); err == nil {
-			if have, err := pkgs.List(ctx, e.py); err == nil {
-				p.Missing = reqs.Missing(want, have)
-			}
+			p.Missing = reqs.Missing(want, have)
 		}
 	}
 	// The language server reads these from the data folder.
@@ -274,6 +262,27 @@ func (st *state) project(ctx context.Context, e env) (project, error) {
 		}
 	}
 	return p, nil
+}
+
+// requires is what the project says it needs: pyproject.toml in a uv
+// project, else requirements.txt, or the first file like it.
+func (e env) requires() []reqs.Requirement {
+	files := reqs.Files(e.root)
+	if e.man.Kind == pkgs.UVProject || len(files) == 0 {
+		return reqs.Project(e.root)
+	}
+	main := files[0]
+	if slices.Contains(files, "requirements.txt") {
+		main = "requirements.txt"
+	}
+	want, _ := reqs.Read(filepath.Join(e.root, main))
+	return want
+}
+
+// changed tells every window of the editor that shows the project that it
+// is not as it was; environment says the interpreter is another.
+func (st *state) changed(environment bool) {
+	st.notify("py/changed", map[string]bool{"environment": environment})
 }
 
 func same(a, b settings.Settings) bool {
@@ -307,14 +316,27 @@ func hasPython(root string) bool {
 func (st *state) register() {
 	handle(st, "project", func(ctx context.Context, e env, _ none) (any, error) { return st.project(ctx, e) })
 	handle(st, "select", func(ctx context.Context, e env, p struct{ Name string }) (any, error) {
-		return nil, st.pick(e.root, func(k *picks) { k.Selected = p.Name })
+		if err := st.pick(e.root, func(k *picks) { k.Selected = p.Name }); err != nil {
+			return nil, err
+		}
+		st.changed(false)
+		return nil, nil
 	})
 	handle(st, "saveConfigurations", func(ctx context.Context, e env, p struct{ Configurations []runconf.Config }) (any, error) {
 		if err := runconf.Save(e.root, p.Configurations); err != nil {
 			return nil, err
 		}
+		st.changed(false)
 		return st.project(ctx, e)
 	})
+	// The panel's own window and the main one talk through here: a
+	// notification reaches both (frontend/remote.ts).
+	for method, note := range map[string]string{"ui.do": "py/do", "ui.did": "py/did", "ui.tell": "py/told"} {
+		st.s.Handle(method, func(_ context.Context, raw json.RawMessage) (any, error) {
+			st.notify(note, raw)
+			return nil, nil
+		})
+	}
 	st.registerEnvironments()
 	st.registerPrograms()
 }

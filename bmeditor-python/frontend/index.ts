@@ -1,10 +1,11 @@
 import { watch } from 'vue'
 import type { Contributions, ExtensionAPI, ProjectAction } from '../bmext/bmeditor'
-import { api, isPython, jobOutput, load, output, panel, restartServer, setApi, show, store } from './api'
-import { attachPort, collectTests, createRequirements, debug, debugEnded, idle, installFor, installRequirements, listen, profile, run, runTests, select, selectedName, stop } from './jobs'
+import { api, isPython, jobOutput, load, openWindow, output, panel, restartServer, setApi, show, store } from './api'
+import { attachPort, catchUp, collectTests, createRequirements, debug, debugEnded, idle, installFor, installRequirements, interpreterItems, interpreterText, listen, pickInterpreter, profile, run, runTests, select, selectedName, stop } from './jobs'
 import { languages, refreshAll, setLens } from './languages'
 import { profiles } from './profile'
 import PythonPanel from './PythonPanel.vue'
+import { popup, tell } from './remote'
 import { resetTests } from './tests'
 
 // ours says whether the open folder is the extension's: its own kind, or a
@@ -41,8 +42,35 @@ function menu(): ProjectAction[] {
   ]
 }
 
-export function contributions(): Contributions {
+// Status is an item of the status bar, at its right: a click lists what
+// items answers, and pick gets the id of the chosen. BMEditor after 0.2.1
+// shows it; an older one leaves it out.
+interface Status {
+  id: string
+  text: () => string
+  title?: () => string
+  warn?: () => boolean
+  when?: () => boolean
+  items: () => Promise<{ id: string; label: string; detail?: string; icon?: string }[]>
+  pick: (id: string) => unknown
+}
+
+const popups = [{ id: popup, title: 'Python', component: PythonPanel, width: 900, height: 420 }]
+
+export function contributions(): Contributions & { status: Status[] } {
   return {
+    popups,
+    status: [
+      {
+        id: 'interpreter',
+        text: interpreterText,
+        title: () => (store.project?.setup ? 'This uv project has no .venv yet' : `Python: ${store.project?.interpreter?.path ?? 'none'}`) + '\nClick to change',
+        warn: () => !store.project?.interpreter || !!store.project.setup,
+        when: () => !!store.project && python(),
+        items: interpreterItems,
+        pick: pickInterpreter,
+      },
+    ],
     languages,
     panels: [{ id: panel, label: 'Python', component: PythonPanel, busy: () => !!store.running || !!store.job }],
     project: {
@@ -73,6 +101,7 @@ export function contributions(): Contributions {
       { id: 'py-configurations', label: 'Python: Edit Run Configurations', icon: 'settings', when: python, run: () => show('configurations') },
       { id: 'py-install', label: 'Python: Install requirements.txt', icon: 'cloud-download', when: () => ours() && !!store.project?.requirements.length && !store.job, run: () => (show('packages'), installRequirements(store.project!.requirements.find((f) => f === 'requirements.txt') ?? store.project!.requirements[0])) },
       { id: 'py-requirements', label: 'Python: Create requirements.txt from Imports', icon: 'new-file', when: () => python() && !!store.project?.interpreter, run: () => createRequirements('imports') },
+      { id: 'py-window', label: 'Python: Open the Panel in a Window', icon: 'link-external', when: () => python() && !!api.ui.openPopup, run: openWindow },
       { id: 'py-restart', label: 'Python: Restart Language Server', icon: 'debug-restart', when: python, run: restartServer },
     ],
     keydown(e) {
@@ -103,8 +132,13 @@ async function readSettings() {
 
 export default function activate(editor: ExtensionAPI) {
   setApi(editor)
-  if (editor.ui.inPopup) return
   listen()
+  if (editor.ui.inPopup) {
+    editor.register({ popups })
+    void catchUp().catch(() => {})
+    watch(() => [editor.ide.folder, editor.ide.settingsOpen], () => void load(), { immediate: true })
+    return
+  }
   editor.register(contributions())
   void readSettings()
   editor.lsp?.on('python', 'bmeditor/pythonToolsInstalled', () => void load())
@@ -121,6 +155,7 @@ export default function activate(editor: ExtensionAPI) {
   watch(
     () => editor.debug?.status(),
     (now, before) => {
+      tell({ debugging: !!now && now !== 'idle' })
       if (now === 'idle' && before && before !== 'idle') debugEnded()
     },
   )

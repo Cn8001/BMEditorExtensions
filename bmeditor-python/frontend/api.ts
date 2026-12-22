@@ -1,5 +1,6 @@
 import { reactive, shallowReactive } from 'vue'
 import type { ExtensionAPI, Tab } from '../bmext/bmeditor'
+import { action, popped, popup, tell } from './remote'
 
 // What the backend answers (cmd/python-host), and what the views share.
 
@@ -63,15 +64,30 @@ export const store = reactive({
   title: '',
   job: '', // a job on the environment
   jobError: '',
+  debugging: false, // the main window's debugger, as its popup knows it
   environment: 0, // rises when the packages may have changed
 })
 
 export const panel = 'python'
 
+// show brings a view up: in the panel's own window while it is open.
 export function show(view: View) {
   store.view = view
-  api.ui.showPanel(panel)
+  if (popped()) {
+    tell({ view })
+    return
+  }
+  if (!api.ui.inPopup) api.ui.showPanel(panel)
 }
+
+// openWindow moves the panel to a window of its own; dock moves it back.
+export const openWindow = action('openWindow', async () => {
+  await api.ui.openPopup?.(popup)
+})
+export const dock = action('dock', async () => {
+  await api.ui.closePopup?.(popup)
+  api.ui.showPanel(panel)
+})
 
 export function call<T = unknown>(method: string, params?: unknown): Promise<T> {
   return api.call<T>(method, params)
@@ -83,7 +99,8 @@ export function fail(title: string, err: unknown) {
   api.ui.toastFailure(title, failure)
 }
 
-export const isPython = (tab: Tab | undefined): boolean => tab?.language === 'python'
+// A popup knows of a tab only its file.
+export const isPython = (tab: Tab | undefined): boolean => (tab?.language ? tab.language === 'python' : /\.pyw?$/.test(tab?.path ?? ''))
 
 export function basename(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
@@ -105,9 +122,9 @@ export function open(path: string, line = 0) {
 
 // restartServer starts basedpyright and Ruff again: they read the
 // interpreter, its packages and the settings when they start.
-export async function restartServer() {
+export const restartServer = action('restartServer', async () => {
   await api.lsp?.request('python', 'bmeditor/restart').catch(() => {}) // not running: it reads them when it does
-}
+})
 
 let loads = 0
 const told = new Set<string>()
@@ -124,6 +141,7 @@ export async function load(): Promise<void> {
     store.project = p
     if (p.changed) void restartServer()
     if (p.configProblem) api.ui.output(p.configProblem, 'stderr')
+    if (api.ui.inPopup) return // the main window says the rest
     if (p.setup && !told.has(p.root)) {
       told.add(p.root)
       api.ui.toast('info', 'uv project without an environment', 'Python panel: Set up with uv sync')
@@ -150,6 +168,14 @@ const most = 5000
 
 export class Log {
   lines = shallowReactive<Line[]>([])
+
+  // set takes the lines of another window's log.
+  set(lines: Line[]) {
+    this.clear()
+    this.lines.push(...lines)
+    this.seq = lines[lines.length - 1]?.id ?? 0
+  }
+
   private seq = 0
   private open = false // the last line has not ended
   private back = false // a \r came: what follows writes over the line

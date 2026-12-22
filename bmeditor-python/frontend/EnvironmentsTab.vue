@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { api, call, fail, jobOutput, load, relative, restartServer, store, type Interpreter } from './api'
-import { job } from './jobs'
+import { call, fail, jobOutput, relative, store, type Interpreter } from './api'
+import { browseInterpreter, createEnvironment, deleteEnvironment, recreateEnvironment, useInterpreter } from './jobs'
 import LogView from './LogView.vue'
 
 const found = ref<Interpreter[]>([])
@@ -27,45 +27,7 @@ async function read() {
 }
 watch(() => store.environment, read, { immediate: true })
 
-async function use(path: string) {
-  try {
-    await call('setInterpreter', { path })
-    await load()
-    store.environment++
-    void restartServer()
-  } catch (err) {
-    fail('Use interpreter', err)
-  }
-}
-async function browse() {
-  const path = await api.ui.prompt?.({ title: 'Path of a Python, or of an environment’s folder', placeholder: '/path/to/python' })
-  if (path) await use(path.trim())
-}
-async function create(recreate = false, folder = name.value, from = python.value) {
-  if (await job('createEnvironment', { name: folder, python: from, recreate })) return
-}
-async function start() {
-  const there = found.value.some((i) => i.local && i.venv && relative(i.prefix) === name.value)
-  if (!there) return create()
-  if (await sure(`${name.value} is there already`, 'Recreating it removes every package in it.', 'Recreate')) await create(true)
-}
-async function recreate(i: Interpreter) {
-  if (await sure(`Recreate ${relative(i.prefix)}?`, 'This removes every package in it. Install the requirements again after.', 'Recreate')) await create(true, relative(i.prefix), i.path)
-}
-async function remove(i: Interpreter) {
-  if (!(await sure(`Delete ${relative(i.prefix)}?`, `This deletes the folder ${i.prefix} with every package in it.`, 'Delete'))) return
-  try {
-    await call('deleteEnvironment', { prefix: i.prefix })
-    await load()
-    store.environment++
-    void restartServer()
-  } catch (err) {
-    fail('Delete environment', err)
-  }
-}
-async function sure(title: string, message: string, label: string) {
-  return (await api.ui.ask?.({ title, message: [message], actions: [{ id: 'yes', label, primary: true }] })) === 'yes'
-}
+const start = () => createEnvironment(name.value.trim(), python.value, found.value.some((i) => i.local && i.venv && relative(i.prefix) === name.value.trim()))
 </script>
 
 <template>
@@ -80,7 +42,7 @@ async function sure(title: string, message: string, label: string) {
       </select>
       <button class="primary" :disabled="!!store.job || !name.trim()">Create</button>
       <span class="grow" />
-      <button type="button" @click="browse"><i class="codicon codicon-folder-opened" />Other…</button>
+      <button type="button" @click="browseInterpreter()"><i class="codicon codicon-folder-opened" />Other…</button>
       <button type="button" :disabled="loading" title="Look again" @click="read"><i class="codicon codicon-refresh" /></button>
     </form>
     <p v-if="store.project!.problem" class="notice"><i class="codicon codicon-warning warn" />{{ store.project!.problem }}</p>
@@ -96,10 +58,10 @@ async function sure(title: string, message: string, label: string) {
             <td>{{ i.kind }}</td>
             <td class="cut dim" :title="i.path">{{ relative(i.path) }}</td>
             <td class="num">
-              <button :disabled="i.path === current || !!store.job" @click="use(i.path)">Use</button>
+              <button :disabled="i.path === current || !!store.job" @click="useInterpreter(i.path)">Use</button>
               <template v-if="i.local && i.venv">
-                <button :disabled="!!store.job || relative(i.prefix).includes('/')" title="Recreate" @click="recreate(i)"><i class="codicon codicon-debug-restart" /></button>
-                <button :disabled="!!store.job" title="Delete" @click="remove(i)"><i class="codicon codicon-trash" /></button>
+                <button :disabled="!!store.job || relative(i.prefix).includes('/')" title="Recreate" @click="recreateEnvironment(i)"><i class="codicon codicon-debug-restart" /></button>
+                <button :disabled="!!store.job" title="Delete" @click="deleteEnvironment(i)"><i class="codicon codicon-trash" /></button>
               </template>
             </td>
           </tr>

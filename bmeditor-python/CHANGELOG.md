@@ -19,3 +19,6 @@
 - pytest and unittest: a tree, links over each test, failures in Problems.
 - Profiling: a flame graph, hot functions and lines, memory by line, and
   py-spy for a program that already runs.
+- The Python in use at the right of the status bar: a click changes it (needs
+  a BMEditor after 0.2.1).
+- The panel can be a window of its own.

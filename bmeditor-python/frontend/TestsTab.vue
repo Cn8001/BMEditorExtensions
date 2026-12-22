@@ -30,7 +30,7 @@ onMounted(() => {
       <button :disabled="!idle()" @click="runTests()"><i class="codicon codicon-run-all good" />Run all</button>
       <button :disabled="!idle() || !failed.length" @click="runTests(failed)"><i class="codicon codicon-debug-rerun" />Run failed</button>
       <button :disabled="!idle()" @click="debugTests()"><i class="codicon codicon-debug-alt" />Debug all</button>
-      <button :disabled="!idle()" title="Find the tests again" @click="collectTests"><i class="codicon codicon-refresh" /></button>
+      <button :disabled="!idle()" title="Find the tests again" @click="collectTests()"><i class="codicon codicon-refresh" /></button>
       <button :class="{ on: failedOnly }" @click="failedOnly = !failedOnly">Failed only</button>
       <span class="grow" />
       <span v-if="count.passed" class="good">{{ count.passed }} passed</span>
