@@ -1,0 +1,27 @@
+{
+  "textDocumentSync": {"openClose": true, "change": 2, "save": true},
+  "definitionProvider": true,
+  "declarationProvider": true,
+  "typeDefinitionProvider": true,
+  "implementationProvider": true,
+  "referencesProvider": true,
+  "documentSymbolProvider": true,
+  "workspaceSymbolProvider": true,
+  "hoverProvider": true,
+  "documentHighlightProvider": true,
+  "renameProvider": {"prepareProvider": true},
+  "completionProvider": {"triggerCharacters": [".", "[", "\"", "'"], "resolveProvider": true, "completionItem": {"labelDetailsSupport": true}},
+  "signatureHelpProvider": {"triggerCharacters": ["(", ",", ")"]},
+  "codeActionProvider": {"codeActionKinds": ["quickfix", "source.organizeImports", "source.fixAll"], "resolveProvider": true},
+  "executeCommandProvider": {"commands": ["basedpyright.createtypestub", "basedpyright.restartserver", "basedpyright.writeBaseline", "ruff.applyFormat", "ruff.applyAutofix", "ruff.applyOrganizeImports"]},
+  "documentFormattingProvider": true,
+  "callHierarchyProvider": true,
+  "inlayHintProvider": true,
+  "semanticTokensProvider": {
+    "legend": {
+      "tokenTypes": ["namespace", "type", "class", "enum", "typeParameter", "parameter", "variable", "property", "enumMember", "function", "method", "keyword", "decorator", "selfParameter", "clsParameter"],
+      "tokenModifiers": ["declaration", "definition", "readonly", "static", "async", "defaultLibrary", "builtin", "classMember", "parameter"]
+    },
+    "full": true
+  }
+}
