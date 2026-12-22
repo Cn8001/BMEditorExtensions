@@ -317,3 +317,30 @@ func TestProjectItems_ReadsUnrealsEngineWhenOpened(t *testing.T) {
 		t.Fatal("a project the solution does not defer answered")
 	}
 }
+
+func TestView_TheOpenWorkspaceAndWhatTheWindowsSay(t *testing.T) {
+	// Arrange
+	root := copyFixture(t, "vs-solution")
+	b := connect(t, root, t.TempDir())
+	opened := call[workspaceAnswer](b, "workspace", nil)
+
+	// Act
+	view := call[struct {
+		workspaceAnswer
+		Job string `json:"job"`
+	}](b, "view", nil)
+	call[any](b, "ui.do", map[string]any{"action": "start", "args": []string{"build"}})
+
+	// Assert
+	if view.Workspace == nil || view.Workspace.Name != opened.Workspace.Name || view.Changed || view.Job != "" {
+		t.Fatalf("view %+v", view)
+	}
+	select {
+	case n := <-b.notes:
+		if n.method != "c/do" || !strings.Contains(string(n.params), `"start"`) {
+			t.Fatalf("notified %s %s", n.method, n.params)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the other window heard nothing")
+	}
+}

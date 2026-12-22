@@ -1,5 +1,6 @@
 import type { DebugLaunch, Problem } from '../bmext/bmeditor'
 import { api, basename, call, fail, startupTarget, store, take, type WorkspaceAnswer } from './api'
+import { inMain } from './remote'
 
 // Build, Rebuild, Clean, Configure and Run, by the backend: it answers at
 // once and tells how the job goes with notifications (cmd/c-host/jobs.go).
@@ -83,6 +84,7 @@ export function listenJobs() {
 
 // start runs a verb in the backend: on the whole workspace, or a target.
 export async function start(verb: Verb, target = ''): Promise<boolean> {
+  if (inMain('start', verb, target)) return true
   if (store.job) return false
   api.ui.showOutput?.()
   try {
@@ -111,6 +113,7 @@ export async function stop() {
 // debug builds the startup project (or target), then starts the debugger
 // on it with the backend's launch: Visual Studio's F5.
 export async function debug(target = '') {
+  if (inMain('debug', target)) return
   if (!api.debug) {
     api.ui.toast('error', 'Debugging a project needs BMEditor 0.1.10 or later.')
     return

@@ -10,6 +10,7 @@ import (
 	"bmeditor-c/bmext/host"
 	"bmeditor-c/internal/build"
 	"bmeditor-c/internal/debug"
+	"bmeditor-c/internal/lldbdap"
 	"bmeditor-c/internal/model"
 	"bmeditor-c/internal/provider"
 )
@@ -85,6 +86,9 @@ func registerJobs(s *host.Server, st *state) {
 		}
 		if err != nil {
 			return nil, &host.Error{Code: "CANNOT_DEBUG", Message: err.Error()}
+		}
+		if l.Adapter == "lldb" {
+			l.Args[lldbdap.WorkspaceArg] = root // whose settings it takes
 		}
 		return l, nil
 	}))

@@ -1,7 +1,7 @@
 // Command c-host is the C/C++ extension's backend. The editor starts it as
 // the backend, and the frontend calls its methods with api.call; with the
 // argument lsp it is the language server of C and C++ instead, and with gdb
-// the GDB debug adapter (internal/gdbdap).
+// or lldb the debug adapter of that debugger (internal/gdbdap, lldbdap).
 //
 // The backend opens the folder with the project system that fits it
 // (internal/providers): the Solution Explorer's tree, the configurations,
@@ -22,6 +22,7 @@ import (
 	"bmeditor-c/bmext/host"
 	"bmeditor-c/internal/build"
 	"bmeditor-c/internal/gdbdap"
+	"bmeditor-c/internal/lldbdap"
 	"bmeditor-c/internal/loose"
 	"bmeditor-c/internal/lsp"
 	"bmeditor-c/internal/model"
@@ -42,6 +43,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "gdb" {
 		if err := gdbdap.Run(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "c-host gdb:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "lldb" {
+		if err := lldbdap.Run(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "c-host lldb:", err)
 			os.Exit(1)
 		}
 		return
@@ -194,6 +202,21 @@ func register(s *host.Server, st *state) {
 	s.Handle("workspace", handler(s, func(ctx context.Context, root string, _ none) (any, error) {
 		return st.open(ctx, s, root)
 	}))
+
+	// view is the workspace as it is open, for the Solution Explorer in a
+	// window of its own (frontend/remote.ts), and the job that runs. The two
+	// ui methods are what that window and the main one say to each other.
+	s.Handle("view", handler(s, func(ctx context.Context, root string, _ none) (any, error) {
+		if _, _, _, err := st.current(ctx, s, root); err != nil {
+			return nil, err
+		}
+		return struct {
+			workspaceAnswer
+			Job string `json:"job"`
+		}{st.answer(false, ""), st.runner.Running()}, nil
+	}))
+	s.Handle("ui.do", func(_ context.Context, raw json.RawMessage) (any, error) { return nil, s.Notify("c/do", raw) })
+	s.Handle("ui.tell", func(_ context.Context, raw json.RawMessage) (any, error) { return nil, s.Notify("c/view", raw) })
 
 	// setConfiguration picks the configuration (a preset, for CMake) and
 	// platform, as Visual Studio's drop-downs do.

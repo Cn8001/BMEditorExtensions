@@ -28,6 +28,15 @@ type Settings struct {
 	FormatOnSave    bool     `json:"formatOnSave"`
 	MSBuildPath     string   `json:"msbuildPath"`
 	CMakePath       string   `json:"cmakePath"`
+	// ClangdStatus is what of clangd's work the status bar shows: all,
+	// file (the open files' parses), index or none.
+	ClangdStatus string `json:"clangdStatus"`
+
+	// LLDB's (internal/lldbdap).
+	LLDBSymbols           string   `json:"lldbSymbols"`           // auto, ondemand or all
+	LLDBModuleBreakpoints bool     `json:"lldbModuleBreakpoints"` // only in the module a file is built into
+	LLDBUnknownModule     string   `json:"lldbUnknownModule"`     // search or skip
+	LLDBModules           []string `json:"lldbModules"`           // more modules to look in
 
 	// Project scope: what to open and how to build it.
 	Solution      string `json:"solution"`
@@ -42,7 +51,7 @@ type Settings struct {
 
 // Defaults are the manifest's defaults.
 func Defaults() Settings {
-	return Settings{System: "auto", HeaderInsertion: "never", CompletionStyle: "detailed", InactiveRegions: true, Raw: map[string]string{}}
+	return Settings{System: "auto", HeaderInsertion: "never", CompletionStyle: "detailed", InactiveRegions: true, ClangdStatus: "all", LLDBSymbols: "auto", LLDBModuleBreakpoints: true, LLDBUnknownModule: "search", Raw: map[string]string{}}
 }
 
 // From reads the editor's values, by key without the extension's prefix,
@@ -71,6 +80,11 @@ func From(values map[string]string) Settings {
 	boolean("formatOnSave", &s.FormatOnSave)
 	str("msbuildPath", &s.MSBuildPath)
 	str("cmakePath", &s.CMakePath)
+	str("clangdStatus", &s.ClangdStatus)
+	str("lldbSymbols", &s.LLDBSymbols)
+	boolean("lldbModuleBreakpoints", &s.LLDBModuleBreakpoints)
+	str("lldbUnknownModule", &s.LLDBUnknownModule)
+	s.LLDBModules = List(values["lldbModules"])
 	str("solution", &s.Solution)
 	str("preset", &s.Preset)
 	str("configuration", &s.Configuration)
@@ -135,6 +149,29 @@ func Load(data, root string) Settings {
 		}
 	}
 	return From(ProjectValues(root))
+}
+
+// Find is the workspace the first of dirs is in, with its settings: the
+// nearest folder above it the backend has opened, or that has a project
+// file. "" and the defaults when there is none.
+func Find(data string, dirs ...string) (string, Settings) {
+	for _, dir := range dirs {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		for dir = filepath.Clean(dir); ; dir = filepath.Dir(dir) {
+			if _, err := os.Stat(filepath.Join(Folder(data, dir), file)); err == nil {
+				return dir, Load(data, dir)
+			}
+			if found, _ := filepath.Glob(filepath.Join(dir, "*.bmproj")); len(found) > 0 {
+				return dir, Load(data, dir)
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
+	return "", Defaults()
 }
 
 // ProjectValues are the extension's settings in root's .bmproj file, by key

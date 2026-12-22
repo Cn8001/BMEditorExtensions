@@ -1,7 +1,7 @@
 {
   "name": "c",
   "displayName": "C/C++",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "description": "C and C++ for BMEditor: clangd IntelliSense, a Solution Explorer for .sln and .vcxproj solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.10" },
@@ -121,7 +121,7 @@
       "id": "lldb",
       "label": "LLDB",
       "languages": ["c", "cpp", "c-header", "cpp-header"],
-      "command": ["lldb-dap"],
+      "command": ["./bin/c-host", "lldb"],
       "transport": "stdio",
       "install": "Install LLVM's lldb-dap (lldb-vscode before LLVM 18) and make it available on PATH.",
       "prepare": ["clang", "-g", "-O0", "-o", "${fileDirname}/${fileBasenameNoExtension}", "${file}"],
@@ -184,6 +184,45 @@
       ]
     },
     { "key": "inactiveRegions", "label": "Dim inactive #if blocks", "type": "boolean", "scope": "both", "default": "true", "style": "switch" },
+    { "key": "solutionExplorerPopup", "label": "Solution Explorer in a window of its own", "description": "Open the Solution Explorer as a popup window you can move anywhere, instead of beside the files.", "type": "boolean", "scope": "global", "default": "false" },
+    {
+      "key": "clangdStatus",
+      "label": "clangd in the status bar",
+      "description": "Which of clangd's work the status bar shows while it runs.",
+      "scope": "both",
+      "default": "all",
+      "options": [
+        { "value": "all", "label": "The index and open files" },
+        { "value": "file", "label": "Open files only" },
+        { "value": "index", "label": "The index only" },
+        { "value": "none", "label": "Nothing" }
+      ]
+    },
+    {
+      "key": "lldbSymbols",
+      "label": "LLDB: debug symbols",
+      "description": "Reading every module's symbols at the start takes minutes and tens of GB in Unreal Engine. On demand reads a module's when a breakpoint or a stop needs them.",
+      "scope": "both",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "On demand in Unreal projects" },
+        { "value": "ondemand", "label": "Always on demand" },
+        { "value": "all", "label": "LLDB's own defaults" }
+      ]
+    },
+    { "key": "lldbModuleBreakpoints", "label": "LLDB: breakpoints only in their module", "description": "Unreal Engine: look for a breakpoint only in the module its file is built into (the nearest *.Build.cs above it), not in the symbols of every module.", "type": "boolean", "scope": "both", "default": "true", "style": "switch" },
+    {
+      "key": "lldbUnknownModule",
+      "label": "LLDB: breakpoint with no known module",
+      "description": "Unreal Engine: what to do with a breakpoint whose module is not known. Searching every module can take minutes and tens of GB.",
+      "scope": "both",
+      "default": "search",
+      "options": [
+        { "value": "search", "label": "Warn, then search every module" },
+        { "value": "skip", "label": "Warn, and do not set it" }
+      ]
+    },
+    { "key": "lldbModules", "label": "LLDB: more modules", "description": "Unreal Engine: more modules to look for breakpoints in, separated by commas or semicolons, for targets named another way. {module} is the file's module, e.g. MyEditor-{module}.dll;MyGame.exe.", "scope": "both" },
     { "key": "formatOnSave", "label": "Format on save", "description": "Format with clang-format (the project's .clang-format) when a C or C++ file is saved.", "type": "boolean", "scope": "both", "default": "false", "style": "switch" },
     { "key": "compiler", "label": "C compiler", "description": "For a folder of sources without a build system: gcc, clang, or a path such as /opt/toolchain/bin/arm-none-eabi-gcc. Its C++ sibling compiles C++.", "scope": "project", "default": "gcc" },
     { "key": "freestanding", "label": "Freestanding", "description": "Folder of sources: leave the hosted C library's headers out, for a kernel or firmware.", "type": "boolean", "scope": "project", "default": "false", "style": "switch" },

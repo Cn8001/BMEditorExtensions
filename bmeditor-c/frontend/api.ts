@@ -1,5 +1,6 @@
 import { markRaw, reactive } from 'vue'
 import type { ExtensionAPI } from '../bmext/bmeditor'
+import { inMain } from './remote'
 
 // The backend's model (internal/model), as the frontend gets it.
 
@@ -98,6 +99,7 @@ export const store = reactive({
   job: '' as string,
   stopping: false,
   debugging: false,
+  popup: false, // the Solution Explorer is a window of its own
   ui: { selected: null as Item | null },
 })
 
@@ -149,6 +151,7 @@ let loads = 0
 // restarts clangd (a new folder starts its own). It answers whether it
 // restarted it.
 export async function loadWorkspace(restart = false): Promise<boolean> {
+  if (inMain('loadWorkspace', restart)) return false
   const mine = ++loads
   if (!api.ide.folder) {
     store.workspace = null
@@ -174,6 +177,7 @@ export async function loadWorkspace(restart = false): Promise<boolean> {
 }
 
 export async function setConfiguration(c: Configuration) {
+  if (inMain('setConfiguration', c)) return
   try {
     take(await call<WorkspaceAnswer>('setConfiguration', { configuration: c.name, platform: c.platform ?? '' }))
   } catch (err) {
@@ -182,6 +186,7 @@ export async function setConfiguration(c: Configuration) {
 }
 
 export async function setStartup(target: string) {
+  if (inMain('setStartup', target)) return
   try {
     take(await call<WorkspaceAnswer>('setStartup', { target }), false)
   } catch (err) {
@@ -190,6 +195,7 @@ export async function setStartup(target: string) {
 }
 
 export async function regenerate() {
+  if (inMain('regenerate')) return
   try {
     const a = await call<WorkspaceAnswer>('regenerate')
     take(a, false)

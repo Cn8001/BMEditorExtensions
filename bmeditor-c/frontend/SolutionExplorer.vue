@@ -249,11 +249,12 @@ function naming(kind: Asking): boolean {
 }
 
 // ask asks in the editor's own box and question, as its Explorer does
-// (BMEditor 0.1.13), else in the bar over the tree.
+// (BMEditor 0.1.13), else in the bar over the tree. A popup's window does
+// not draw the editor's box.
 async function ask(kind: Asking, node: Node) {
   const value = kind === 'rename' ? node.label.split('/').pop()! : ''
   const ui = api.ui
-  if (naming(kind) && ui.prompt) {
+  if (naming(kind) && ui.prompt && !ui.inPopup) {
     let name = await ui.prompt({ title: askText({ kind, node }), placeholder: kind === 'folder' ? `${folderWord(node).toLowerCase()} name` : 'file name, e.g. main.cpp', value })
     while (name !== null && name.trim() && validName(name.trim())) {
       api.ui.toast('error', validName(name.trim()))
@@ -262,7 +263,7 @@ async function ask(kind: Asking, node: Node) {
     if (name?.trim()) await act({ kind, node, value: name.trim() })
     return
   }
-  if (!naming(kind) && ui.ask) {
+  if (!naming(kind) && ui.ask && !ui.inPopup) {
     const yes = kind === 'exclude' ? 'Exclude' : 'Delete'
     const choice = await ui.ask({ title: askText({ kind, node }), message: askDetail(node), actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'yes', label: yes, primary: true }] })
     if (choice === 'yes') await act({ kind, node, value: '' })
@@ -294,7 +295,7 @@ function askText(a: { kind: Asking; node: Node }): string {
     case 'folder':
       return `New ${folderWord(a.node).toLowerCase()} in ${name}`
     case 'rename':
-      return api.ui.prompt ? `Rename ${name}` : `Rename ${name} to`
+      return api.ui.prompt && !api.ui.inPopup ? `Rename ${name}` : `Rename ${name} to`
     case 'exclude':
       return `Take ${name} out of its project? The file stays on disk.`
   }

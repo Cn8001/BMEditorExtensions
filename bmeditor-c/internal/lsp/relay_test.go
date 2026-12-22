@@ -115,6 +115,16 @@ func fakeClangd() {
 		case "test/parsing": // a parse under way
 			_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"textDocument/clangd.fileStatus","params":{"uri":"` + p.TextDocument.URI + `","state":"parsing main file"}}`))
 			reply(m.ID, nil)
+		case "test/index": // clangd's background index, up to its message
+			for _, v := range []string{`{"kind":"begin","title":"indexing","percentage":0}`, `{"kind":"report","message":"0/1","percentage":0}`, `{"kind":"report","message":"0/1","percentage":0}`} {
+				_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"$/progress","params":{"token":"backgroundIndexProgress","value":` + v + `}}`))
+			}
+			reply(m.ID, nil)
+		case "test/indexed":
+			for _, v := range []string{`{"kind":"report","message":"1/40","percentage":2.5}`, `{"kind":"report","message":"2/40","percentage":5}`, `{"kind":"end"}`} {
+				_ = out.Write([]byte(`{"jsonrpc":"2.0","method":"$/progress","params":{"token":"backgroundIndexProgress","value":` + v + `}}`))
+			}
+			reply(m.ID, nil)
 		case "test/slow":
 		case "test/crash":
 			os.Exit(3)
@@ -404,7 +414,7 @@ func TestServe_StartsClangdAgainAfterACrash(t *testing.T) {
 	if after == nil || result(t, after)["pid"] == result(t, first)["pid"] || result(t, after)["text"] != "int a;" {
 		t.Fatalf("after the crash %v", after)
 	}
-	if !strings.Contains(e.log.String(), "starting it again") {
+	if !strings.Contains(e.log.String(), "it stopped (exit status 3); starting it again") {
 		t.Fatalf("log %q", e.log.String())
 	}
 }
@@ -815,5 +825,78 @@ func TestServe_AShortParseDoesNotShow(t *testing.T) {
 	}
 	if got, want := parseProgress(t, afterSlow), []string{token + " begin a.cpp"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a parse still running after parseAfter: %v, want %v", got, want)
+	}
+}
+
+// indexProgress are the values of the index's progress among msgs.
+func indexProgress(msgs []map[string]any) []string {
+	var out []string
+	for _, m := range msgs {
+		if p, _ := m["params"].(map[string]any); m["method"] == "$/progress" && p["token"] == indexToken {
+			v := p["value"].(map[string]any)
+			out = append(out, strings.TrimSpace(fmt.Sprint(v["kind"], " ", v["title"], " ", v["message"])))
+		}
+	}
+	return out
+}
+
+func TestServe_LoadingTheIndexIsNotShownAsIndexing(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+
+	// Act
+	_, loading := e.await2(2, fileTest(2, "test/index", ""))
+	_, counting := e.await2(3, fileTest(3, "test/indexed", ""))
+
+	// Assert
+	if got, want := indexProgress(loading), []string{"begin Loading index… <nil>"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("while it loads %q, want %q", got, want)
+	}
+	want := []string{"end <nil> <nil>", "begin indexing <nil>", "report <nil> 1/40", "report <nil> 2/40", "end <nil> <nil>"}
+	if got := indexProgress(counting); !reflect.DeepEqual(got, want) {
+		t.Fatalf("while it indexes %q, want %q", got, want)
+	}
+}
+
+func TestServe_ARestartEndsTheIndexsProgress(t *testing.T) {
+	// Arrange
+	e := open(t, false)
+	e.start()
+	e.await2(2, fileTest(2, "test/index", ""))
+
+	// Act
+	_, got := e.await2(3, `{"jsonrpc":"2.0","id":3,"method":"bmeditor/restart"}`)
+
+	// Assert
+	if got := indexProgress(got); !reflect.DeepEqual(got, []string{"end <nil> <nil>"}) {
+		t.Fatalf("progress %q", got)
+	}
+}
+
+func TestServe_ShowsTheWorkTheSettingPicks(t *testing.T) {
+	for _, c := range []struct {
+		status      string
+		index, file bool
+	}{{"all", true, true}, {"index", true, false}, {"file", false, true}, {"none", false, false}} {
+		t.Run(c.status, func(t *testing.T) {
+			// Arrange
+			e := openWith(t, options{launch: fake, status: func() string { return c.status }}, initialize)
+			e.start()
+			e.send(didOpen("file:///w/a.cpp", "cpp", "int a;"))
+
+			// Act
+			_, index := e.await2(2, fileTest(2, "test/index", ""))
+			_, indexed := e.await2(3, fileTest(3, "test/indexed", ""))
+			_, file := e.await2(4, fileTest(4, "test/parse", "file:///w/a.cpp"))
+
+			// Assert
+			if got := len(indexProgress(append(index, indexed...))) > 0; got != c.index {
+				t.Errorf("the index shows: %v", got)
+			}
+			if got := len(parseProgress(t, file)) > 0; got != c.file {
+				t.Errorf("the file's parse shows: %v", got)
+			}
+		})
 	}
 }

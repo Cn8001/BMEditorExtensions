@@ -1,4 +1,5 @@
 import { api, call, fail, loadWorkspace, openPath, store, take, type Place, type WorkspaceAnswer } from './api'
+import { inMain } from './remote'
 import type { Node } from './tree'
 
 // The Solution Explorer's New File, New Folder, Rename, Delete and Move:
@@ -66,6 +67,7 @@ function hasFilters(n: Node): boolean {
 }
 
 export async function newFile(parent: Place, name: string) {
+  if (inMain('newFile', parent, name)) return
   const files = store.workspace?.system === 'cmake' && store.workspace.state === 'ready'
   const a = await run('New File', 'newFile', { parent, name })
   if (!a?.path) return
@@ -74,16 +76,19 @@ export async function newFile(parent: Place, name: string) {
 }
 
 export async function newFolder(parent: Place, name: string) {
+  if (inMain('newFolder', parent, name)) return
   await run('New Folder', 'newFolder', { parent, name })
 }
 
 export async function rename(node: Place, name: string) {
+  if (inMain('rename', node, name)) return
   await run('Rename', 'renameNode', { node, name })
 }
 
 // remove deletes nodes, or, exclude, takes them out of their project; the
 // tabs of what was deleted close.
 export async function remove(nodes: Place[], exclude = false) {
+  if (inMain('remove', nodes, exclude)) return
   const a = await run(exclude ? 'Exclude From Project' : 'Delete', 'deleteNodes', { nodes, exclude })
   if (!a || exclude) return
   const gone = nodes.map((n) => (n.kind === 'file' ? n.path : n.linked || !n.filter ? n.dir : '')).filter((p): p is string => !!p)
@@ -96,6 +101,7 @@ export async function remove(nodes: Place[], exclude = false) {
 }
 
 export async function move(nodes: Place[], target: Place) {
+  if (inMain('move', nodes, target)) return
   await run('Move', 'moveNodes', { nodes, target })
 }
 

@@ -1,9 +1,11 @@
 import type { Contributions, ExtensionAPI, Tab } from '../bmext/bmeditor'
 import { watch } from 'vue'
-import { api, call, fail, loadWorkspace, regenerate, restartClangd, setApi, store } from './api'
+import { api, call, fail, loadWorkspace, regenerate, restartClangd, setApi, setConfiguration, setStartup, store } from './api'
+import { move, newFile, newFolder, remove, rename } from './fileops'
 import { setInactive, type Region } from './inactive'
 import { canRun, clearProblems, debug, listenJobs, start, startupName, stop } from './jobs'
 import { isCFamily, languageIds, languages } from './languages'
+import { follow, popup, serve, tell } from './remote'
 import SolutionExplorer from './SolutionExplorer.vue'
 
 export const views = { solution: 'c-solution' }
@@ -20,7 +22,13 @@ export function ours(): boolean {
 const idle = () => ours() && !!store.workspace && !store.job && !store.debugging
 const cmake = () => store.workspace?.system === 'cmake'
 
+// showSolution shows the Solution Explorer where the setting puts it: beside
+// the files, or in a window of its own.
 export function showSolution() {
+  if (store.popup) {
+    void api.ui.openPopup!(popup).catch((err) => fail('Solution Explorer', err))
+    return
+  }
   api.ide.sidebarOpen = true
   api.ide.sidebarView = 'explorer'
   api.ide.explorerAlt = views.solution
@@ -100,20 +108,38 @@ function inactive(p: { textDocument: { uri: string }; regions: Region[] }) {
 let formatOnSave = false
 let clangdSettings = ''
 
+// place moves the Solution Explorer to its window or back beside the files.
+let placed = false
+
+function place(own: boolean) {
+  const moved = placed && own !== store.popup
+  placed = true
+  store.popup = own
+  if (own && api.ide.explorerAlt === views.solution) api.ide.explorerAlt = ''
+  if (!own && api.ui.popupOpen?.(popup)) void api.ui.closePopup?.(popup)
+  if (moved && ours() && store.workspace) showSolution()
+}
+
 async function readSettings(): Promise<boolean> {
   const s = await api.settings().catch(() => null)
   if (!s) return false
   formatOnSave = s.values.formatOnSave === 'true'
-  const clangd = JSON.stringify(Object.entries(s.values).filter(([k]) => /^(clangd|clangTidy|headerInsertion|completionStyle|inactiveRegions)/.test(k)).sort())
+  place(s.values.solutionExplorerPopup === 'true' && !!api.ui.openPopup)
+  const clangd = JSON.stringify(Object.entries(s.values).filter(([k]) => /^(clangdPath|clangdArgs|clangTidy|headerInsertion|completionStyle|inactiveRegions)/.test(k)).sort())
   const changed = clangdSettings !== '' && clangd !== clangdSettings
   clangdSettings = clangd
   return changed
 }
 
+function popups(): Contributions['popups'] {
+  return [{ id: popup, title: 'Solution Explorer', component: SolutionExplorer, width: 380, height: 720 }]
+}
+
 export function contributions(): Contributions {
   return {
     languages,
-    sidebar: [{ id: views.solution, label: 'Solution Explorer', icon: 'list-tree', component: SolutionExplorer, replaces: 'explorer', when: () => ours() && !!store.workspace }],
+    sidebar: [{ id: views.solution, label: 'Solution Explorer', icon: 'list-tree', component: SolutionExplorer, replaces: 'explorer', when: () => ours() && !!store.workspace && !store.popup }],
+    popups: popups(),
     project: {
       when: ours,
       label: 'C/C++',
@@ -162,6 +188,14 @@ export function contributions(): Contributions {
 // The editor calls this once, when it starts, with its API (bmext/bmeditor.d.ts).
 export default function activate(editor: ExtensionAPI) {
   setApi(editor)
+  // The popup's window is only the view.
+  if (editor.ui.inPopup) {
+    editor.register({ popups: popups() })
+    follow()
+    return
+  }
+  serve({ loadWorkspace, setConfiguration, setStartup, regenerate, start, debug, newFile, newFolder, rename, remove, move })
+  placed = false
   listenJobs()
   if (editor.lsp) {
     for (const id of languageIds) editor.lsp.on(id, 'textDocument/inactiveRegions', inactive)
@@ -170,7 +204,8 @@ export default function activate(editor: ExtensionAPI) {
     editor.lsp.on('cpp', 'bmeditor/clangdInstalled', () => void loadWorkspace())
   }
   editor.register(contributions())
-  void readSettings()
+  const settled = readSettings()
+  watch(() => [store.workspace, store.clangd, store.loading, store.debugging, store.popup], tell)
   watch(() => editor.ide.folder, () => void loadWorkspace(), { immediate: true })
   // A C or C++ project opens in the Solution Explorer, as in Visual Studio
   // and Rider; once a folder, so the files stay where the user goes back to
@@ -181,7 +216,7 @@ export default function activate(editor: ExtensionAPI) {
     (root) => {
       if (!root || root === shown) return
       shown = root
-      showSolution()
+      void settled.then(showSolution)
     },
     { immediate: true },
   )

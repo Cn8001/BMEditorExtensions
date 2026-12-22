@@ -47,6 +47,18 @@ type options struct {
 	// userLimit is set when the user's clangd arguments give
 	// --limit-results: completion asks for no other limit.
 	userLimit bool
+	// status, when set, is the clangdStatus setting, read as each piece of
+	// work begins, so a change needs no restart: all, file, index or none.
+	status func() string
+}
+
+// shows is whether the status bar shows this kind of work: file or index.
+func (o options) shows(kind string) bool {
+	if o.status == nil {
+		return true
+	}
+	s := o.status()
+	return s == kind || s != "file" && s != "index" && s != "none"
 }
 
 // message is any JSON-RPC message, read as far as routing needs.
@@ -99,6 +111,7 @@ type relay struct {
 	pendingParse map[string]int             // documents whose parse shows once parseAfter has passed, by turn
 	parseStates  map[string]string          // what clangd last said it does with a document
 	parseTurn    int
+	index        string   // the title the background index's progress shows, "" when it does not
 	ready        bool     // the clangd of this generation is initialized
 	queue        [][]byte // the editor's messages held until it is
 	shutdown     bool     // the editor asked clangd to shut down
@@ -408,11 +421,75 @@ func (r *relay) fromClangd(c *clangd, body []byte) {
 		_ = r.out.Write(body)
 		r.parsed(m.Params)
 		return
+	case m.Method == "$/progress" && r.indexProgress(m.Params):
+		return
 	case m.Method == "textDocument/clangd.fileStatus":
 		r.fileStatus(m.Params) // clangd's own: the editor knows only progress
 		return
 	}
 	_ = r.out.Write(body)
+}
+
+const (
+	indexToken   = "backgroundIndexProgress" // clangd's
+	indexLoading = "Loading index…"
+	indexing     = "indexing"
+)
+
+// indexProgress shows the progress of clangd's background index, and
+// answers whether params were that. clangd counts reading the whole stored
+// index as one task, so in a big project it said "indexing: 0/1" for
+// minutes with nothing being indexed: that shows as loading, and the
+// counts only once there are more. The lock is held.
+func (r *relay) indexProgress(params json.RawMessage) bool {
+	var p struct {
+		Token json.RawMessage `json:"token"`
+		Value struct {
+			Kind       string   `json:"kind"`
+			Message    string   `json:"message"` // "12/340"
+			Percentage *float64 `json:"percentage"`
+		} `json:"value"`
+	}
+	if json.Unmarshal(params, &p) != nil || string(p.Token) != strconv.Quote(indexToken) {
+		return false
+	}
+	switch p.Value.Kind {
+	case "begin":
+		if r.o.shows("index") {
+			r.beginIndex(indexLoading)
+		}
+	case "report":
+		var done, total int
+		if _, err := fmt.Sscanf(p.Value.Message, "%d/%d", &done, &total); err != nil || r.index == "" || total <= 1 && done == 0 {
+			break
+		}
+		if r.index != indexing {
+			r.beginIndex(indexing)
+		}
+		value := map[string]any{"kind": "report", "message": p.Value.Message}
+		if p.Value.Percentage != nil {
+			value["percentage"] = *p.Value.Percentage
+		}
+		r.work(indexToken, value)
+	case "end":
+		r.endIndex()
+	}
+	return true
+}
+
+// beginIndex shows the index's progress under title: a title changes only
+// with a new begin. The lock is held.
+func (r *relay) beginIndex(title string) {
+	r.endIndex()
+	r.index = title
+	r.work(indexToken, map[string]any{"kind": "begin", "title": title, "cancellable": false})
+}
+
+func (r *relay) endIndex() {
+	if r.index != "" {
+		r.index = ""
+		r.work(indexToken, map[string]any{"kind": "end"})
+	}
 }
 
 // fileStatus shows the parse of a document the editor has open as progress
@@ -466,6 +543,9 @@ func (r *relay) fileStatus(params json.RawMessage) {
 
 // showParse begins the progress of a document's parse; the lock is held.
 func (r *relay) showParse(uri string) {
+	if !r.o.shows("file") {
+		return
+	}
 	r.parsing[uri] = true
 	r.parseProgress(uri, map[string]any{"kind": "begin", "title": fileName(uri), "message": r.parseStates[uri], "cancellable": false})
 }
@@ -482,8 +562,10 @@ func (r *relay) endParse(uri string) {
 	r.parseProgress(uri, map[string]any{"kind": "end"})
 }
 
-// endParses ends every parse shown: the clangd parsing them has gone.
-func (r *relay) endParses() {
+// endWork ends every parse and the index's progress shown: the clangd at
+// work has gone.
+func (r *relay) endWork() {
+	r.endIndex()
 	for uri := range r.parsing {
 		r.endParse(uri)
 	}
@@ -492,7 +574,11 @@ func (r *relay) endParses() {
 }
 
 func (r *relay) parseProgress(uri string, value map[string]any) {
-	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "$/progress", "params": map[string]any{"token": "bmeditor-clangd-parse " + uri, "value": value}})
+	r.work("bmeditor-clangd-parse "+uri, value)
+}
+
+func (r *relay) work(token string, value map[string]any) {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "$/progress", "params": map[string]any{"token": token, "value": value}})
 	_ = r.out.Write(body)
 }
 
@@ -572,7 +658,7 @@ func (r *relay) restart() {
 	}
 	r.pending, r.completing, r.asks, r.queue = map[string]json.RawMessage{}, map[string]completion{}, map[string]bool{}, nil
 	r.signings, r.hovers = map[string]*signing{}, map[string]string{}
-	r.endParses() // the new clangd says again what it parses
+	r.endWork() // the new clangd says again what it parses
 	for _, d := range r.docs {
 		d.parsed = false // the new clangd parses them again
 	}
@@ -620,7 +706,9 @@ func (r *relay) ended(c *clangd) {
 		r.finish()
 		return
 	}
+	how := c.cmd.ProcessState.String() // exit status 3, signal: killed
 	if r.inited == nil {
+		fmt.Fprintln(r.o.log, "clangd: it stopped while starting ("+how+")")
 		// It stopped before the editor was set up: starting it again would
 		// stop it again.
 		r.die("clangd stopped while starting; see Output for why.")
@@ -636,12 +724,13 @@ func (r *relay) ended(c *clangd) {
 	}
 	r.crashes = append(recent, now)
 	if len(r.crashes) > crashLimit {
+		fmt.Fprintln(r.o.log, "clangd: it stopped ("+how+"); not starting it again")
 		r.die("clangd stopped " + strconv.Itoa(len(r.crashes)) + " times in a few minutes; see Output for why. Reload the window to start it again.")
 		r.mu.Unlock()
 		return
 	}
 	r.mu.Unlock()
-	fmt.Fprintln(r.o.log, "clangd: it stopped; starting it again")
+	fmt.Fprintln(r.o.log, "clangd: it stopped ("+how+"); starting it again")
 	r.restart()
 }
 
@@ -654,7 +743,7 @@ func (r *relay) die(why string) {
 	}
 	r.pending, r.completing, r.queue = map[string]json.RawMessage{}, map[string]completion{}, nil
 	r.signings, r.hovers = map[string]*signing{}, map[string]string{}
-	r.endParses()
+	r.endWork()
 	show, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "window/showMessage", "params": map[string]any{"type": 1, "message": why}})
 	_ = r.out.Write(show)
 }

@@ -68,6 +68,7 @@ func Run() error {
 	o.inactive = s.InactiveRegions
 	o.userLimit = slices.ContainsFunc(s.ClangdArgs, func(a string) bool { return flag(a) == "limit-results" })
 	o.launch = launch
+	o.status = func() string { return settings.Load(data, root).ClangdStatus }
 	// The database is written meanwhile when the backend has not yet: the
 	// editor waits only seconds for clangd's answer, and reading a solution
 	// or running make can take longer.

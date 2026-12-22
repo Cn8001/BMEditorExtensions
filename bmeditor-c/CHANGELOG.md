@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0
+
+- Debugging very large programs with LLDB starts sooner and takes far less
+  memory: debug symbols are read when they are needed rather than all at the
+  start, and a breakpoint is looked for only in the module its file is built
+  into. When the module is not known, the Debug Console says so before every
+  module is searched. Write a function breakpoint as `Module!Function` to
+  look only in that module.
+- LLDB is found where LLVM's installer puts it, not only on PATH.
+- The Solution Explorer can be a window of its own, to keep on another
+  screen: turn on Solution Explorer in a window of its own in Settings ›
+  C/C++. Everything it does beside the files works there too.
+- The status bar says "Loading index…" while clangd reads the index it
+  stored, where it said "indexing: 0/1" as if it were stuck. The counts show
+  once there is something to index.
+- When clangd stops, Output says with which exit code.
+- New settings, under Settings › C/C++: what of clangd's work the status bar
+  shows, when LLDB reads debug symbols, whether breakpoints keep to their
+  module, what to do when the module is not known, and more modules to look
+  in.
+
 ## 0.2.9
 
 - The Solution Explorer makes, renames, deletes and moves files, as the

@@ -139,8 +139,17 @@ func Debugger() string {
 			}
 		}
 	}
-	if Find("", "lldb-dap", llvmPlaces("lldb-dap")...) != "" || Find("", "lldb-vscode") != "" {
+	if LLDBDAP() != "" {
 		return "lldb"
 	}
 	return ""
+}
+
+// LLDBDAP is LLDB's debug adapter: lldb-dap, or lldb-vscode as it was
+// called before LLVM 18.
+func LLDBDAP() string {
+	if p := Find("", "lldb-dap", llvmPlaces("lldb-dap")...); p != "" {
+		return p
+	}
+	return Find("", "lldb-vscode")
 }

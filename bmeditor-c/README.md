@@ -31,10 +31,23 @@ configuration you pick, and builds, runs and debugs the startup project.
 - **Solution Explorer** beside the files: the configuration picker
   (Debug|x64, or a CMake preset), solution folders, projects, filters, the
   startup project in bold, Build, Rebuild, Clean, Set as Startup Project,
-  Run and Debug on a project, and its properties under the tree.
+  Run and Debug on a project, and its properties under the tree. Settings ›
+  C/C++ › Solution Explorer in a window of its own makes it a popup you can
+  move to another screen.
 - **Build, Run, Debug** in the top bar: Ctrl+Shift+B builds, Ctrl+F5 builds
   and runs, F5 builds and debugs with GDB (14 or newer) or LLDB. Compiler
   errors from gcc, clang, MSVC, MSBuild and CMake go to Problems.
+- **Unreal Engine under LLDB**: reading every module's debug symbols took
+  minutes and tens of GB, so in an Unreal project they are read on demand,
+  and a breakpoint is looked for only in the module its file is built into
+  (the nearest `*.Build.cs` above it). Settings › C/C++ › LLDB turns either
+  off, says what to do with a file of no known module, and takes more module
+  names for targets that name theirs another way. Write a function
+  breakpoint as `RenderCore!FlushRenderingCommands` to look only in that
+  module. A header's breakpoint is set in its own module and the game's, not
+  in other engine modules that include it. This works through the
+  extension's own LLDB debugger, not through a `debug.command` of the
+  project's that starts lldb-dap itself.
 
 The compilation database is kept in the editor's data folder, never in your
 project, and so are the configuration and startup project you pick.

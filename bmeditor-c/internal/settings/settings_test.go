@@ -49,3 +49,36 @@ func TestFolder_IsOnePerWorkspaceAndOutsideIt(t *testing.T) {
 		t.Fatalf("folders %s %s", a, b)
 	}
 }
+
+func TestFrom_LLDBAndStatusBarSettings(t *testing.T) {
+	// Act
+	def := From(nil)
+	set := From(map[string]string{"clangdStatus": "none", "lldbSymbols": "all", "lldbModuleBreakpoints": "false", "lldbUnknownModule": "skip", "lldbModules": "A-{module}.dll; B.dll"})
+
+	// Assert
+	if def.ClangdStatus != "all" || def.LLDBSymbols != "auto" || !def.LLDBModuleBreakpoints || def.LLDBUnknownModule != "search" || len(def.LLDBModules) != 0 {
+		t.Errorf("defaults %+v", def)
+	}
+	if set.ClangdStatus != "none" || set.LLDBSymbols != "all" || set.LLDBModuleBreakpoints || set.LLDBUnknownModule != "skip" || len(set.LLDBModules) != 2 {
+		t.Errorf("set %+v", set)
+	}
+}
+
+func TestFind_TheNearestWorkspaceAbove(t *testing.T) {
+	// Arrange
+	data, root := t.TempDir(), t.TempDir()
+	s := Defaults()
+	s.LLDBSymbols = "all"
+	if err := Save(data, root, s); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, found := Find(data, "", filepath.Join(root, "Source", "Game"))
+	none, def := Find(data, filepath.Dir(root))
+
+	// Assert
+	if got != root || found.LLDBSymbols != "all" || none != "" || def.LLDBSymbols != "auto" {
+		t.Errorf("found %q %q, and %q %q", got, found.LLDBSymbols, none, def.LLDBSymbols)
+	}
+}
