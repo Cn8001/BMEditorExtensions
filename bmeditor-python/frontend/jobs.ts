@@ -236,6 +236,14 @@ export async function createRequirements(from: 'top' | 'all' | 'imports') {
   }
 }
 
+// installFor installs what an import needs, for the quick fix on it. A name
+// that is not known is asked for: a guess could be a stranger's package.
+export async function installFor(w: { module: string; package: string }) {
+  if (store.job) return api.ui.toast('info', `${store.job} is still running`)
+  const name = w.package || (await api.ui.prompt?.({ title: `The package that has ${w.module}`, placeholder: 'Its name on PyPI' }))?.trim()
+  if (name && (await job('install', { names: [name] }))) api.ui.toast('info', `${name} is installed`)
+}
+
 export const installRequirements = (file: string) => job('installRequirements', { file })
 
 export const selectedName = () => store.project?.selected || basename(activeFile()) || 'Python'

@@ -557,11 +557,13 @@ type tagged struct {
 // route sends a request to the server that serves it; the lock is held.
 func (r *relay) route(m message) {
 	params, to := m.Params, []string{"types"}
+	var own []json.RawMessage // code actions of the relay's
 	switch m.Method {
 	case "textDocument/formatting":
 		r.format(m)
 		return
 	case "textDocument/codeAction":
+		own = installs(params)
 		if r.children["ruff"] != nil {
 			to = []string{"types", "ruff"}
 		}
@@ -581,13 +583,22 @@ func (r *relay) route(m message) {
 		}
 	case "workspace/executeCommand":
 		var p struct {
-			Command string `json:"command"`
+			Command   string            `json:"command"`
+			Arguments []json.RawMessage `json:"arguments"`
 		}
-		if json.Unmarshal(params, &p) == nil && strings.HasPrefix(p.Command, "ruff.") {
+		_ = json.Unmarshal(params, &p)
+		if p.Command == installCommand {
+			if len(p.Arguments) == 1 {
+				r.notify(InstallMethod, p.Arguments[0])
+			}
+			r.answer(m.ID, nil)
+			return
+		}
+		if strings.HasPrefix(p.Command, "ruff.") {
 			to = []string{"ruff"}
 		}
 	}
-	q := &request{id: m.ID, method: m.Method}
+	q := &request{id: m.ID, method: m.Method, actions: own}
 	r.own++
 	id := "bm-" + strconv.Itoa(r.own)
 	v := map[string]any{"jsonrpc": "2.0", "id": id, "method": m.Method}

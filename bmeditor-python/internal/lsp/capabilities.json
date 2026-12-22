@@ -13,7 +13,7 @@
   "completionProvider": {"triggerCharacters": [".", "[", "\"", "'"], "resolveProvider": true, "completionItem": {"labelDetailsSupport": true}},
   "signatureHelpProvider": {"triggerCharacters": ["(", ",", ")"]},
   "codeActionProvider": {"codeActionKinds": ["quickfix", "source.organizeImports", "source.fixAll"], "resolveProvider": true},
-  "executeCommandProvider": {"commands": ["basedpyright.createtypestub", "basedpyright.restartserver", "basedpyright.writeBaseline", "ruff.applyFormat", "ruff.applyAutofix", "ruff.applyOrganizeImports"]},
+  "executeCommandProvider": {"commands": ["basedpyright.createtypestub", "basedpyright.restartserver", "basedpyright.writeBaseline", "ruff.applyFormat", "ruff.applyAutofix", "ruff.applyOrganizeImports", "bmeditor.python.install"]},
   "documentFormattingProvider": true,
   "callHierarchyProvider": true,
   "inlayHintProvider": true,

@@ -31,3 +31,9 @@ var known = func() map[string]string {
 	m["grpc"], m["websocket"] = "grpcio", "websocket-client"
 	return m
 }()
+
+// PackageOf is the package an import comes from, "" when it is not known.
+func PackageOf(module string) string {
+	root, _, _ := strings.Cut(module, ".")
+	return known[root]
+}

@@ -104,6 +104,22 @@ describe('the project', () => {
     expect(f.lspRequests.map((r) => r.method)).toContain('bmeditor/restart')
   })
 
+  it('installs what an import needs, asking only for a name it does not know', async () => {
+    const f = await start()
+    f.answers.install = () => void queueMicrotask(() => f.notify('py/job-end', { name: 'Install', error: '' }))
+    f.api.ui.prompt = async () => ' acme-sdk '
+    const fix = f.lspHandlers['python bmeditor/installPackage'][0]
+    fix({ module: 'yaml', package: 'PyYAML' })
+    await vi.waitFor(() => expect(f.toasts).toEqual(['PyYAML is installed']))
+    fix({ module: 'acme', package: '' })
+    await vi.waitFor(() => expect(f.toasts).toHaveLength(2))
+    expect(called(f, 'install')).toEqual([{ names: ['PyYAML'] }, { names: ['acme-sdk'] }])
+    f.api.ui.prompt = async () => null
+    fix({ module: 'acme', package: '' })
+    await settle()
+    expect(called(f, 'install')).toHaveLength(2)
+  })
+
   it('is busy while something runs', async () => {
     const f = await start()
     expect(idle()).toBe(true)

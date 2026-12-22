@@ -1,7 +1,7 @@
 import { watch } from 'vue'
 import type { Contributions, ExtensionAPI, ProjectAction } from '../bmext/bmeditor'
 import { api, isPython, jobOutput, load, output, panel, restartServer, setApi, show, store } from './api'
-import { attachPort, collectTests, createRequirements, debug, debugEnded, idle, installRequirements, listen, profile, run, runTests, select, selectedName, stop } from './jobs'
+import { attachPort, collectTests, createRequirements, debug, debugEnded, idle, installFor, installRequirements, listen, profile, run, runTests, select, selectedName, stop } from './jobs'
 import { languages, refreshAll, setLens } from './languages'
 import { profiles } from './profile'
 import PythonPanel from './PythonPanel.vue'
@@ -108,6 +108,7 @@ export default function activate(editor: ExtensionAPI) {
   editor.register(contributions())
   void readSettings()
   editor.lsp?.on('python', 'bmeditor/pythonToolsInstalled', () => void load())
+  editor.lsp?.on('python', 'bmeditor/installPackage', installFor)
   watch(() => editor.ide.folder, () => void load(), { immediate: true })
   watch(
     () => editor.ide.settingsOpen,

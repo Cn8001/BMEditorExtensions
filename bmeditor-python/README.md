@@ -39,6 +39,9 @@ never installed into the system's Python: the extension offers a `.venv`.
 Conda, Poetry and Pipenv environments can be used, but their lock files are
 not changed: packages go in with pip.
 
+On an import that is not installed, the quick fix **Install** adds its package.
+Where the package's name is not known, it asks for it.
+
 **Create requirements.txt** writes the environment's top-level packages, all
 of them (freeze), or what the project imports. Imports whose package is not
 known are named, not guessed. A file that is there is never replaced without

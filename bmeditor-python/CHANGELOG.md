@@ -8,6 +8,7 @@
 - Environments: find, pick, create, recreate and delete them, with a Python
   downloaded by uv when there is none.
 - Packages with uv or pip: install, upgrade, uninstall, check for updates.
+  A quick fix installs the package of an import that is missing.
 - requirements.txt: install it, see what is missing, and create it from the
   environment or from the project's imports.
 - Run configurations for files, modules, pytest, Django, Flask, FastAPI and
