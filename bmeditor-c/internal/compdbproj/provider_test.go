@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"bmeditor-c/internal/model"
@@ -118,5 +119,25 @@ func TestBuild_RunsTheBuildCommandFromTheFolder(t *testing.T) {
 	}
 	if !errors.Is(unset, provider.ErrUnsupported) || !errors.Is(clean, provider.ErrUnsupported) {
 		t.Errorf("without a command: %v; clean: %v; want ErrUnsupported", unset, clean)
+	}
+}
+
+func TestLoad_TheProgramsArguments(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "compile_commands.json"), []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := provider.Options{Settings: settings.From(map[string]string{"program": "bin/editor", "programArgs": `"/home/me/My Game/Game.uproject" -log`})}
+
+	// Act
+	ws, err := Provider{}.Load(context.Background(), root, o)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/home/me/My Game/Game.uproject", "-log"}; len(ws.Targets) != 1 || !slices.Equal(ws.Targets[0].Args, want) {
+		t.Fatalf("targets %+v, want the arguments %q", ws.Targets, want)
 	}
 }

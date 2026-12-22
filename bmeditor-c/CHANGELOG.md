@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Project Settings › C/C++ › Program arguments: what Run and Debug start
+  the program with, in a Makefile or compile_commands.json project whose
+  Program is set.
+
 ## 0.3.1
 
 - Solution Explorer in a window of its own is now the first setting under

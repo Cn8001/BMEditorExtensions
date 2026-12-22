@@ -46,7 +46,7 @@ func (Provider) Load(_ context.Context, root string, o provider.Options) (*model
 			program = filepath.Join(root, program)
 		}
 		id := filepath.Base(program)
-		ws.Targets = []model.Target{{ID: id, Name: id, Artifact: program, Dir: root, Runnable: true}}
+		ws.Targets = []model.Target{{ID: id, Name: id, Artifact: program, Dir: root, Args: compdb.SplitCommand(o.Settings.Raw["programArgs"]), Runnable: true}}
 	}
 	ws.Startup = provider.Startup(ws.Targets, o.Settings)
 	files, empty := model.Scan(root, 20000)

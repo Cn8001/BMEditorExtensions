@@ -81,7 +81,7 @@ func (Provider) Load(ctx context.Context, root string, o provider.Options) (*mod
 		if !filepath.IsAbs(program) {
 			program = filepath.Join(root, program)
 		}
-		ws.Targets = append([]model.Target{{ID: filepath.Base(program), Name: filepath.Base(program), Artifact: program, Dir: root, Runnable: true}}, ws.Targets...)
+		ws.Targets = append([]model.Target{{ID: filepath.Base(program), Name: filepath.Base(program), Artifact: program, Dir: root, Args: compdb.SplitCommand(o.Settings.Raw["programArgs"]), Runnable: true}}, ws.Targets...)
 	}
 	ws.Startup = provider.Startup(ws.Targets, o.Settings)
 	files, empty := model.Scan(root, 20000)

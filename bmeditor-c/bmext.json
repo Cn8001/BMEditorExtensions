@@ -1,7 +1,7 @@
 {
   "name": "c",
   "displayName": "C/C++",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "C and C++ for BMEditor: clangd IntelliSense, a Solution Explorer for .sln and .vcxproj solutions, CMake and Makefile projects, configurations, Build, Run and Debug.",
   "icon": "icon.svg",
   "engines": { "bmeditor": ">=0.1.10" },
@@ -158,6 +158,7 @@
     { "key": "makePath", "label": "make path", "description": "make, mingw32-make or a full path. Found on PATH by default.", "type": "path", "scope": "both" },
     { "key": "makeArgs", "label": "make arguments", "description": "Added to every make call, separated by commas or semicolons, e.g. -j8;CONFIG=debug.", "scope": "project" },
     { "key": "program", "label": "Program", "description": "The program Run and Debug start in a Makefile or compile_commands.json project, relative to the folder. In a Makefile project, found from make's link commands by default.", "scope": "project" },
+    { "key": "programArgs", "label": "Program arguments", "description": "What Run and Debug start that program with, quoted as in a shell, e.g. \"/home/me/My Game/Game.uproject\" -log.", "scope": "project" },
     { "key": "buildCommand", "label": "Build command", "description": "What Build runs in a compile_commands.json project, from the folder, e.g. Engine/Build/BatchFiles/Linux/Build.sh UnrealEditor Linux Development. Run and Debug build with it first.", "scope": "project" },
     { "key": "cmakePath", "label": "CMake path", "description": "Found on PATH and in Visual Studio by default.", "type": "path", "scope": "global" },
     { "key": "msbuildPath", "label": "MSBuild path", "description": "Found with vswhere by default (Windows).", "type": "path", "scope": "global" },
