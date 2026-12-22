@@ -1,0 +1,42 @@
+{
+ "supportsCompletionsRequest": true,
+ "supportsConditionalBreakpoints": true,
+ "supportsConfigurationDoneRequest": true,
+ "supportsDebuggerProperties": true,
+ "supportsDelayedStackTraceLoading": true,
+ "supportsEvaluateForHovers": true,
+ "supportsExceptionInfoRequest": true,
+ "supportsExceptionOptions": true,
+ "supportsFunctionBreakpoints": true,
+ "supportsHitConditionalBreakpoints": true,
+ "supportsLogPoints": true,
+ "supportsModulesRequest": true,
+ "supportsSetExpression": true,
+ "supportsSetVariable": true,
+ "supportsValueFormattingOptions": true,
+ "supportTerminateDebuggee": true,
+ "supportsTerminateRequest": true,
+ "supportsGotoTargetsRequest": true,
+ "supportsClipboardContext": true,
+ "exceptionBreakpointFilters": [
+  {
+   "filter": "raised",
+   "label": "Raised Exceptions",
+   "default": false,
+   "description": "Break whenever any exception is raised."
+  },
+  {
+   "filter": "uncaught",
+   "label": "Uncaught Exceptions",
+   "default": true,
+   "description": "Break when the process is exiting due to unhandled exception."
+  },
+  {
+   "filter": "userUnhandled",
+   "label": "User Uncaught Exceptions",
+   "default": false,
+   "description": "Break when exception escapes into library code."
+  }
+ ],
+ "supportsStepInTargetsRequest": true
+}
