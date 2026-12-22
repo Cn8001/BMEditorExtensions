@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"bmeditor-python/internal/frame"
+	"bmeditor-python/internal/runconf"
 	"bmeditor-python/internal/settings"
 	"bmeditor-python/internal/testkit"
 	"bmeditor-python/internal/tools"
@@ -228,5 +230,55 @@ func TestAttachByPort(t *testing.T) {
 	c.launch("attach", map[string]any{"connect": map[string]any{"host": "127.0.0.1", "port": port}, "cwd": root}, file, 4)
 	if _, locals, line := c.locals(c.event("stopped")); line != 4 || locals["n"] == "" {
 		t.Errorf("stopped at %d with %v", line, locals)
+	}
+}
+
+// The launches the backend makes of its configurations: a FastAPI app under
+// uvicorn, and an entry point of pyproject.toml.
+func TestConfigurationsAreDebugged(t *testing.T) {
+	t.Parallel()
+	testkit.Tools(t)
+	root := t.TempDir()
+	i := testkit.Venv(t, root, "fastapi", "uvicorn")
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	file := filepath.Join(root, "main.py")
+	testkit.Write(t, root, map[string]string{"main.py": "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/')\ndef index(q: str):\n    answer = q * 2\n    return answer\n\ndef cli():\n    word = 'cli'\n    print(word)\n"})
+	for _, c := range []struct {
+		conf runconf.Config
+		line int
+		want string
+	}{
+		{runconf.Config{Name: "Web", Kind: "fastapi", Target: "main:app", Args: fmt.Sprintf("--port %d", port)}, 7, "'abab'"},
+		{runconf.Config{Name: "cli", Kind: "script", Target: "main:cli"}, 11, "'cli'"},
+	} {
+		launch, err := runconf.Resolve(c.conf, root, "", i, runconf.Debug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, _ := connect(t)
+		d.launch("launch", launch.DebugArgs(true), file, c.line)
+		if c.conf.Kind == "fastapi" {
+			d.until("the server", func(message) bool { return strings.Contains(d.output, "running on") })
+			go func() {
+				if r, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/?q=ab", port)); err == nil {
+					r.Body.Close()
+				}
+			}()
+		}
+		_, locals, line := d.locals(d.event("stopped"))
+		if line != c.line || (locals["answer"] != c.want && locals["word"] != c.want) {
+			t.Errorf("%s stopped at %d with %v", c.conf.Name, line, locals)
+		}
+		d.send("disconnect", map[string]any{"terminateDebuggee": true})
+		select {
+		case <-d.done:
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s did not end", c.conf.Name)
+		}
 	}
 }
