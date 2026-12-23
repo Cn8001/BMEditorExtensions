@@ -13,9 +13,9 @@ opened installs the language server, about 300 MB; Output shows how it goes.
 
 | Keys | |
 |---|---|
-| Ctrl+F5, F5 | Run, debug the selected configuration |
+| F5, Ctrl+F5 | Run, debug the selected configuration (the other way round before BMEditor 0.2.2) |
 | Ctrl+Shift+F10 | Run this file |
-| F10, F11 | Start and stop on the first line |
+| F10 | Start and stop on the first line |
 | Shift+Alt+F | Format with Ruff |
 
 The **Python** panel has three tabs for every day: **Run**,

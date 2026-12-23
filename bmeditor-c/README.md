@@ -34,9 +34,9 @@ configuration you pick, and builds, runs and debugs the startup project.
   Run and Debug on a project, and its properties under the tree. Settings ›
   C/C++ › Solution Explorer in a window of its own makes it a popup you can
   move to another screen.
-- **Build, Run, Debug** in the top bar: Ctrl+Shift+B builds, Ctrl+F5 builds
-  and runs, F5 builds and debugs with GDB (14 or newer) or LLDB. Compiler
-  errors from gcc, clang, MSVC, MSBuild and CMake go to Problems.
+- **Build, Run, Debug** in the top bar: Ctrl+Shift+B builds, F5 builds
+  and runs, Ctrl+F5 builds and debugs with GDB (14 or newer) or LLDB (before
+  BMEditor 0.2.2, F5 debugs and Ctrl+F5 runs). Compiler errors from gcc, clang, MSVC, MSBuild and CMake go to Problems.
 - **Unreal Engine under LLDB**: reading every module's debug symbols took
   minutes and tens of GB, so in an Unreal project they are read on demand,
   and a breakpoint is looked for only in the module its file is built into

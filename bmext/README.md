@@ -8,7 +8,7 @@ what it adds is declared there; code is optional:
 - a **backend program** the editor starts on first use and talks to over
   stdin and stdout (JSON-RPC, as language servers do);
 - **language servers**, on PATH (`clangd`) or carried by the extension;
-- **debuggers**: debug adapters (`gdb -i dap`, `debugpy`, ...) that F5
+- **debuggers**: debug adapters (`gdb -i dap`, `debugpy`, ...) that Debug
   starts for the extension's languages.
 
 An extension is its author's work, not bmeditor's: people install it at
@@ -154,7 +154,7 @@ the repository itself is the extension.
   what prepare built; only a file prepare made is removed, so one that was
   there before stays. Breakpoints, stepping, inline values and the Run
   and Debug view then work as they do for Go. `entry` is the function F10
-  and F11 stop on when they start a program (`main` when left out, such
+  stops on when it starts a program (`main` when left out, such
   as `Program.Main` for C#); an adapter without function breakpoints runs
   to the first breakpoint instead. `stdinArg` names the launch argument
   that takes a file the program reads its standard input from, when the

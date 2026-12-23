@@ -2,7 +2,7 @@
 
 What the C/C++ extension leaves out of an Unreal project. It is small and
 works beside [bmeditor-c](../bmeditor-c), which it needs for C++: that one
-keeps the source files, clangd, the Solution Explorer, Build, F5 and the
+keeps the source files, clangd, the Solution Explorer, Build, Run and the
 debugger. This one takes only `.uproject` and `.uplugin` files, coloured
 as the JSON they are.
 
@@ -13,7 +13,7 @@ an Unreal panel at the bottom.
 
 - **C/C++ set up by itself**: the first time a project with C++ code opens,
   the settings the C/C++ extension needs go into its `.bmproj`, and the
-  window reloads once. F5 then builds the editor with your modules and
+  window reloads once. Debug (Ctrl+F5, or F5 before BMEditor 0.2.2) then builds the editor with your modules and
   debugs it with the project open. Settings you made stay as they are. Set
   Up C/C++ in the menu does it again, over what is there, and generates the
   project files first when they are missing. Turn it off in Settings.
@@ -24,7 +24,7 @@ an Unreal panel at the bottom.
 - **A plugin on its own**: open the folder of a `.uplugin` that is in no
   project. The extension makes a small host project in its `Intermediate`
   folder, generates `compile_commands.json` beside the `.uplugin` and sets
-  C/C++ up, so the engine's headers and symbols are found; F5 builds the
+  C/C++ up, so the engine's headers and symbols are found; Debug builds the
   plugin's modules and debugs the editor with them. The engine is the one
   of the plugin's `EngineVersion`, else the newest installed. On Windows
   this takes LLVM (clang-cl), which Unreal Build Tool writes the flags for.
