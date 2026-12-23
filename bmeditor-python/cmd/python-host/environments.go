@@ -300,6 +300,16 @@ func (st *state) registerEnvironments() {
 		st.changed(true)
 		return nil, nil
 	})
+	handle(st, "setLevel", func(_ context.Context, e env, p struct{ Level string }) (any, error) {
+		if !slices.Contains([]string{"", "off", "basic", "standard", "strict"}, p.Level) {
+			return nil, fmt.Errorf("no level %q", p.Level)
+		}
+		if err := st.pick(e.root, func(k *picks) { k.Level = p.Level }); err != nil {
+			return nil, err
+		}
+		st.changed(false) // the language server starts again: the settings changed
+		return nil, nil
+	})
 	handle(st, "createEnvironment", func(_ context.Context, e env, p createParams) (any, error) { return nil, st.create(e, p) })
 	handle(st, "deleteEnvironment", func(_ context.Context, e env, p struct{ Prefix string }) (any, error) {
 		if err := st.remove(e, p.Prefix); err != nil {

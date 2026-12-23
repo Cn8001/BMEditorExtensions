@@ -89,6 +89,7 @@ type state struct {
 type picks struct {
 	Interpreter string `json:"interpreter"`
 	Selected    string `json:"selected"` // a configuration's name
+	Level       string `json:"level"`    // of warnings, "" for the setting's
 }
 
 func (st *state) picksPath(root string) string {
@@ -121,8 +122,8 @@ func (st *state) root() (string, error) {
 	return filepath.Abs(r)
 }
 
-// settings are the project's over the global ones, with the interpreter
-// picked in the Environments tab over both.
+// settings are the project's over the global ones, with what is picked in
+// the panel over both.
 func (st *state) settings(root string) settings.Settings {
 	c := st.s.Context()
 	values := map[string]string{}
@@ -133,7 +134,11 @@ func (st *state) settings(root string) settings.Settings {
 		}
 	}
 	s := settings.From(values, root)
-	if p := st.picks(root); p.Interpreter != "" {
+	p := st.picks(root)
+	if p.Level != "" {
+		s.TypeChecking, s.LevelPicked = p.Level, true
+	}
+	if p.Interpreter != "" {
 		if _, err := os.Stat(p.Interpreter); err == nil {
 			s.Interpreter = p.Interpreter
 		}
@@ -214,6 +219,7 @@ type project struct {
 	Configurations []runconf.Config    `json:"configurations"`
 	ConfigProblem  string              `json:"configProblem,omitempty"`
 	Selected       string              `json:"selected"`
+	Level          string              `json:"level"` // of warnings, as picked for the project
 	Requirements   []string            `json:"requirements"`
 	Missing        []string            `json:"missing"` // required and not installed
 	Setup          bool                `json:"setup"`   // a uv project without its environment
@@ -241,6 +247,7 @@ func (st *state) project(ctx context.Context, e env) (project, error) {
 		p.ConfigProblem = err.Error()
 	}
 	picked := st.picks(e.root).Selected
+	p.Level = st.picks(e.root).Level
 	p.Selected = p.Configurations[0].Name
 	for _, c := range p.Configurations {
 		if c.Name == picked {

@@ -10,26 +10,23 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
 type Settings struct {
-	Manager      string   `json:"manager"`      // auto, uv or pip
-	Interpreter  string   `json:"interpreter"`  // the user's pick, "" for the project's own
-	UVPath       string   `json:"uvPath"`       //
-	TypeChecking string   `json:"typeChecking"` // off, basic, standard, strict, recommended
-	Ruff         bool     `json:"ruff"`
-	Organize     bool     `json:"organizeImports"` // when formatting
-	InlayHints   bool     `json:"inlayHints"`
-	JustMyCode   bool     `json:"justMyCode"`
-	Tests        string   `json:"testFramework"` // auto, pytest or unittest
-	SampleRate   int      `json:"sampleRate"`    // samples a second
-	ExtraPaths   []string `json:"extraPaths"`
+	Manager      string `json:"manager"`      // auto, uv or pip
+	Interpreter  string `json:"interpreter"`  // the user's pick, "" for the project's own
+	UVPath       string `json:"uvPath"`       //
+	TypeChecking string `json:"typeChecking"` // off, basic, standard or strict
+	LevelPicked  bool   `json:"levelPicked"`  // for this project, in the panel
+	Ruff         bool   `json:"ruff"`
+	Organize     bool   `json:"organizeImports"` // when formatting
+	JustMyCode   bool   `json:"justMyCode"`
+	Tests        string `json:"testFramework"` // auto, pytest or unittest
 }
 
 func Defaults() Settings {
-	return Settings{Manager: "auto", TypeChecking: "standard", Ruff: true, InlayHints: true, JustMyCode: true, Tests: "auto", SampleRate: 200}
+	return Settings{Manager: "auto", TypeChecking: "basic", Ruff: true, JustMyCode: true, Tests: "auto"}
 }
 
 // From reads the editor's values over the defaults. A path starting with
@@ -53,16 +50,7 @@ func From(values map[string]string, root string) Settings {
 	str("testFramework", &s.Tests)
 	boolean("ruff", &s.Ruff)
 	boolean("organizeImports", &s.Organize)
-	boolean("inlayHints", &s.InlayHints)
 	boolean("justMyCode", &s.JustMyCode)
-	if n, err := strconv.Atoi(strings.TrimSpace(values["sampleRate"])); err == nil && n > 0 {
-		s.SampleRate = min(n, 1000)
-	}
-	for _, p := range strings.FieldsFunc(values["extraPaths"], func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
-		if p = strings.TrimSpace(p); p != "" {
-			s.ExtraPaths = append(s.ExtraPaths, p)
-		}
-	}
 	s.UVPath = Home(s.UVPath)
 	if s.Interpreter = Home(s.Interpreter); s.Interpreter != "" && !filepath.IsAbs(s.Interpreter) {
 		s.Interpreter = filepath.Join(root, s.Interpreter)

@@ -150,7 +150,7 @@ func TestRealServers(t *testing.T) {
 	if _, err := kit.Servers(testkit.Context(t), testkit.Quiet); err != nil {
 		t.Fatal(err)
 	}
-	root, o := real(t, func(s *settings.Settings) { s.Organize = true })
+	root, o := real(t, func(s *settings.Settings) { s.Organize, s.TypeChecking = true, "standard" })
 	testkit.Write(t, root, map[string]string{"a.py": source})
 	e := connect(t, root, o)
 	uri := "file://" + filepath.ToSlash(filepath.Join(root, "a.py"))

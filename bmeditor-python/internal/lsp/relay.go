@@ -385,6 +385,9 @@ func (r *relay) spawn(name string, argv []string, gen int) (*child, error) {
 		cmd.Dir = r.cfg.Root
 	}
 	cmd.Stderr = r.o.log
+	if name == "types" {
+		cmd.Env = r.cfg.leveled(filepath.Dir(argv[0]))
+	}
 	proc.Group(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -764,21 +767,16 @@ func (r *relay) asked(c *child, m message, body []byte) {
 
 // section is what a server gets for one section of the settings.
 func (c config) section(name string) any {
-	extra := c.ExtraPaths
-	if extra == nil {
-		extra = []string{}
-	}
 	analysis := map[string]any{
 		"typeCheckingMode":       c.TypeChecking,
 		"diagnosticMode":         "openFilesOnly",
 		"autoImportCompletions":  true,
 		"autoSearchPaths":        true,
 		"useLibraryCodeForTypes": true,
-		"extraPaths":             extra,
 		"autoFormatStrings":      true,
 		"inlayHints": map[string]any{
-			"variableTypes": c.InlayHints, "callArgumentNames": c.InlayHints, "callArgumentNamesMatching": false,
-			"functionReturnTypes": c.InlayHints, "genericTypes": false,
+			"variableTypes": true, "callArgumentNames": true, "callArgumentNamesMatching": false,
+			"functionReturnTypes": true, "genericTypes": false,
 		},
 	}
 	switch name {

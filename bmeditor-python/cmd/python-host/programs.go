@@ -68,6 +68,10 @@ func (st *state) launch(what, title string, c proc.Command, after func()) error 
 
 // target names a configuration, with the open file for Current File, or a
 // file to run by itself.
+// sampleRate is the profilers' samples a second: fine enough to find what is
+// slow, and it hardly slows the program.
+const sampleRate = 200
+
 type target struct {
 	Name string `json:"name"`
 	File string `json:"file"`
@@ -170,7 +174,7 @@ func (st *state) profile(e env, t target) error {
 		return err
 	}
 	st.setProfiling(out)
-	err = st.launch(whatProfile, l.Title, l.Wrapped(script, t.Mode, out, strconv.Itoa(e.set.SampleRate)), func() {
+	err = st.launch(whatProfile, l.Title, l.Wrapped(script, t.Mode, out, strconv.Itoa(sampleRate)), func() {
 		st.setProfiling("")
 		p, err := prof.Read(out)
 		os.Remove(out)
@@ -229,8 +233,8 @@ func (st *state) spy(ctx context.Context, e env, p spyParams) error {
 	if err != nil {
 		return err
 	}
-	rate := min(e.set.SampleRate, 200)
-	args := prof.SpyArgs(p.PID, p.Seconds, rate, out)
+
+	args := prof.SpyArgs(p.PID, p.Seconds, sampleRate, out)
 	var said strings.Builder
 	c := proc.Command{Argv: append([]string{bin}, args...), Dir: e.root}
 	if r := st.programs.Running(); r != "" {
@@ -247,7 +251,7 @@ func (st *state) spy(ctx context.Context, e env, p spyParams) error {
 		os.Remove(out)
 		text, code := "", 0
 		if rerr == nil && len(b) > 0 {
-			pr := prof.FromSpy(string(b), rate)
+			pr := prof.FromSpy(string(b), sampleRate)
 			pr.Title, pr.Seconds = p.Title, float64(p.Seconds)
 			st.notify("py/profile", pr)
 		} else {
@@ -256,7 +260,7 @@ func (st *state) spy(ctx context.Context, e env, p spyParams) error {
 				text += ": " + err.Error()
 			}
 			st.mu.Lock()
-			help := prof.SpyHelp(said.String(), commandLine(append([]string{bin}, prof.SpyArgs(p.PID, p.Seconds, rate, filepath.Join(e.root, "profile.txt"))...)))
+			help := prof.SpyHelp(said.String(), commandLine(append([]string{bin}, prof.SpyArgs(p.PID, p.Seconds, sampleRate, filepath.Join(e.root, "profile.txt"))...)))
 			st.mu.Unlock()
 			if help != "" {
 				st.output("stderr", help+"\n")

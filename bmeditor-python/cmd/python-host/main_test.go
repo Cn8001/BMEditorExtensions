@@ -157,6 +157,11 @@ func requirements(t *testing.T, manager string) {
 	if e := string(s.wait("py/changed")); !strings.Contains(e, `"environment":true`) {
 		t.Errorf("told %s", e)
 	}
+	s.call("setLevel", map[string]string{"level": "off"}, nil)
+	s.call("project", nil, &p)
+	if p.Level != "off" || !p.Changed {
+		t.Errorf("level %q, changed %v", p.Level, p.Changed)
+	}
 	s.call("ui.tell", map[string]string{"view": "run"}, nil)
 	if e := string(s.wait("py/told")); !strings.Contains(e, "run") {
 		t.Errorf("told %s", e)
