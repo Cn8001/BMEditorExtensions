@@ -56,13 +56,17 @@ export function listen() {
   })
   api.on('py/job', (j: { name: string }) => {
     store.job = j.name
-    store.jobError = ''
+    store.jobError = store.jobDone = ''
+    store.jobLog = true
     jobOutput.clear()
   })
   api.on('py/job-output', (o: { stream: string; text: string }) => jobOutput.add(o.stream, o.text))
   api.on('py/job-end', async (j: { name: string; error: string }) => {
     store.job = ''
     store.jobError = j.error === 'stopped' ? '' : j.error
+    store.jobDone = j.error === 'stopped' ? '' : j.name
+    store.jobLog = !!store.jobError
+    if (!j.error) setTimeout(() => store.jobDone === j.name && !store.job && (store.jobDone = ''), 8000)
     if (store.jobError && !api.ui.inPopup) say('error', `${j.name} failed`, 'See Packages in the Python panel.')
     await load()
     store.environment++
@@ -80,6 +84,8 @@ interface Snapshot {
   title: string
   job: string
   jobError: string
+  jobDone: string
+  jobLog: boolean
   debugging: boolean
   output: Line[]
   jobOutput: Line[]
@@ -96,6 +102,8 @@ const snapshot = action('snapshot', async (): Promise<Snapshot> => ({
   title: store.title,
   job: store.job,
   jobError: store.jobError,
+  jobDone: store.jobError && store.jobDone,
+  jobLog: store.jobLog,
   debugging: debugging(),
   output: [...output.lines],
   jobOutput: [...jobOutput.lines],
@@ -109,7 +117,7 @@ const snapshot = action('snapshot', async (): Promise<Snapshot> => ({
 // catchUp fills a popup's store as its window opens.
 export async function catchUp() {
   const s = await snapshot()
-  Object.assign(store, { view: s.view, running: s.running, title: s.title, job: s.job, jobError: s.jobError, debugging: s.debugging, question: s.question })
+  Object.assign(store, { view: s.view, running: s.running, title: s.title, job: s.job, jobError: s.jobError, jobDone: s.jobDone, jobLog: s.jobLog, debugging: s.debugging, question: s.question })
   output.set(s.output)
   jobOutput.set(s.jobOutput)
   tests.all = new Map(s.tests.map((t) => [t.id, t]))
@@ -267,6 +275,11 @@ export const stop = action('stop', async () => {
   await call(store.running ? 'stop' : 'stopJob').catch((err) => fail('Stop', err))
 })
 
+// A program can run while a job does: each has a Stop of its own.
+export const stopJob = action('stopJob', async () => {
+  await call('stopJob').catch((err) => fail('Stop', err))
+})
+
 export const select = action('select', async (name: string) => {
   if (!store.project) return
   store.project.selected = name
@@ -391,6 +404,7 @@ export const openProfile = action('openProfile', async () => {
 // The status bar's item: the Python in use, and a list to change it from.
 
 export function interpreterText(): string {
+  if (store.job) return `${store.job}…` // seen in the editor while the panel is elsewhere
   const i = store.project?.interpreter
   if (!i) return 'Python: none'
   return `${i.version}${i.venv || i.conda ? ` (${basename(i.prefix)})` : ''}`

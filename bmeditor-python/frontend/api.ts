@@ -65,6 +65,8 @@ export const store = reactive({
   title: '',
   job: '', // a job on the environment
   jobError: '',
+  jobDone: '', // the job that ended last, until its line is closed
+  jobLog: false, // Packages shows what the job printed rather than the list
   debugging: false, // the main window's debugger, as its popup knows it
   docked: false, // in the bottom panel rather than a window of its own
   wanted: false, // something of Python's was shown, in a project of another kind

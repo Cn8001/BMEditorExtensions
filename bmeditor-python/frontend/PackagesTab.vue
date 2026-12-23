@@ -21,7 +21,6 @@ const everything = ref(false) // also what other packages brought
 const extra = ref(false)
 const names = ref('') // to install; what is typed also filters the list
 const dev = ref(false)
-const log = ref(false)
 const file = ref('')
 const create = ref('')
 
@@ -61,8 +60,6 @@ async function check() {
 }
 watch(() => [store.environment, store.project?.interpreter?.path], () => ((latest.value = {}), read()), { immediate: true })
 watch(() => store.project?.requirements, (r) => (file.value = r?.includes(file.value) ? file.value : (r?.find((f) => f === 'requirements.txt') ?? r?.[0] ?? '')), { immediate: true })
-watch(() => store.job, (j) => j && (log.value = true))
-watch(() => store.jobError, (e) => e && (log.value = true))
 
 // A name may carry a version with spaces: "django >= 5" is one package.
 function split(text: string): string[] {
@@ -93,7 +90,7 @@ function make() {
       <button v-if="old.length" :disabled="!!store.job" @click="job('upgrade', { names: old.map((p) => p.name) })"><i class="codicon codicon-arrow-up" />Update all {{ old.length }}</button>
       <button v-else :disabled="checking || !list.length" @click="check"><i class="codicon" :class="checking ? 'codicon-loading codicon-modifier-spin' : 'codicon-search'" />Check for updates</button>
       <span class="grow" />
-      <button v-if="jobOutput.lines.length" :class="{ on: log }" @click="log = !log">Install log</button>
+      <button v-if="jobOutput.lines.length" :class="{ on: store.jobLog }" @click="store.jobLog = !store.jobLog">Install log</button>
       <button :class="{ on: extra }" :aria-expanded="extra" @click="extra = !extra">Options<i class="codicon" :class="extra ? 'codicon-chevron-up' : 'codicon-chevron-down'" /></button>
     </div>
     <div v-if="extra" class="bar">
@@ -113,7 +110,7 @@ function make() {
       </select>
       <span class="dim">Uses {{ store.project!.manager }}</span>
     </div>
-    <LogView v-if="log && jobOutput.lines.length" :log="jobOutput" />
+    <LogView v-if="store.jobLog && jobOutput.lines.length" :log="jobOutput" />
     <div v-else class="scroll">
       <p v-if="!store.project!.interpreter" class="empty">No packages yet. Type a name above and press Enter: a place for them is made in this project.</p>
       <p v-else-if="!shown.length" class="empty">{{ loading ? 'Reading the packages…' : 'No packages yet. Type a name above and press Enter.' }}</p>

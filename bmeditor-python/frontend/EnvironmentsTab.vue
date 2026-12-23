@@ -50,7 +50,7 @@ const start = () => createEnvironment(name.value.trim(), python.value, found.val
       <button class="primary" :disabled="!!store.job || !name.trim()">Create</button>
     </form>
     <p v-if="store.project!.problem" class="notice"><i class="codicon codicon-warning warn" />{{ store.project!.problem }}</p>
-    <LogView v-if="store.job || store.jobError" :log="jobOutput" />
+    <LogView v-if="store.job" :log="jobOutput" />
     <div v-else class="scroll">
       <p v-if="!found.length" class="empty">{{ loading ? 'Looking for Python…' : 'No Python was found. Make a new environment above: Python is downloaded for it.' }}</p>
       <table v-else>

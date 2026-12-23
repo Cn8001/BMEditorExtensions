@@ -22,7 +22,8 @@ The **Python** panel has three tabs for every day: **Run**,
 **Packages** and **Tests**. **More** has the rest, each with a line that says
 what it is for: run options, Python versions, slow code, memory, attaching.
 Its tab at the bottom opens it in a window of its own, and is gone while that is
-open; the button at its top right keeps it in the bottom panel, and back. Where there is more than one thing to
+open; **Keep at the bottom** puts it in the bottom panel for good, and
+**Open in a window** takes it out again. Where there is more than one thing to
 run, the arrow beside Debug and the list in Run pick it.
 
 ## Warnings

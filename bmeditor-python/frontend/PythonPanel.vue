@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { api, dock, openWindow, store, type View } from './api'
-import { job, stop } from './jobs'
+import { api, dock, jobOutput, openWindow, store, type View } from './api'
+import { job, stop, stopJob } from './jobs'
 import { answer } from './remote'
 import { outcomeOf, tests } from './tests'
 import ConfigurationsTab from './ConfigurationsTab.vue'
@@ -31,6 +31,15 @@ function setUp() {
   store.view = 'packages'
   void job('sync')
 }
+// What the job says last, such as the package it downloads.
+const last = computed(() => {
+  for (let i = jobOutput.lines.length - 1; i >= 0; i--) if (jobOutput.lines[i].text.trim()) return jobOutput.lines[i].text.trim()
+  return ''
+})
+function showJob() {
+  store.jobLog = true
+  store.view = 'packages'
+}
 const python = computed(() => store.project?.interpreter)
 </script>
 
@@ -42,12 +51,20 @@ const python = computed(() => store.project?.interpreter)
       </button>
       <span v-if="under[store.view]" class="dim">› {{ under[store.view] }}</span>
       <span class="grow" />
-      <span v-if="store.running || store.job" class="busy"><i class="codicon codicon-loading codicon-modifier-spin" />{{ store.job || store.title }}</span>
-      <button v-if="store.running || store.job" title="Stop" @click="stop()"><i class="codicon codicon-debug-stop bad" />Stop</button>
+      <span v-if="store.running" class="busy"><i class="codicon codicon-loading codicon-modifier-spin" />{{ store.title }}</span>
+      <button v-if="store.running" title="Stop" @click="stop()"><i class="codicon codicon-debug-stop bad" />Stop</button>
       <button v-if="python" class="python" :title="`${python.path}\nClick to use another`" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
-      <button v-if="api.ui.inPopup" title="Put it in the editor's bottom panel" @click="dock(store.view)"><i class="codicon codicon-layout-panel" /></button>
-      <button v-else-if="api.ui.openPopup" title="Open in a window of its own" @click="openWindow()"><i class="codicon codicon-link-external" /></button>
+      <button v-if="api.ui.inPopup" class="place" title="Close this window and keep Python in the editor's bottom panel" @click="dock(store.view)"><i class="codicon codicon-layout-panel" />Keep at the bottom</button>
+      <button v-else-if="api.ui.openPopup" class="place" title="Take Python out of the bottom panel, into a window of its own" @click="openWindow()"><i class="codicon codicon-link-external" />Open in a window</button>
     </nav>
+    <div v-if="store.job || store.jobDone" class="notice job" role="status">
+      <i class="codicon" :class="store.job ? 'codicon-loading codicon-modifier-spin' : store.jobError ? 'codicon-error bad' : 'codicon-pass-filled good'" />
+      <b>{{ store.job || store.jobDone }}</b>
+      <span class="last dim">{{ store.job ? last : store.jobError ? store.jobError : 'Done' }}</span>
+      <button v-if="store.view !== 'packages' || !store.jobLog" @click="showJob">Show log</button>
+      <button v-if="store.job" @click="stopJob()"><i class="codicon codicon-debug-stop bad" />Stop</button>
+      <button v-else title="Close" @click="store.jobDone = ''"><i class="codicon codicon-close" /></button>
+    </div>
     <form v-if="store.question && api.ui.inPopup" class="notice" @submit.prevent="reply(store.question.actions[0].id)" @keydown.esc="answer(null)">
       <i class="codicon codicon-question" />
       <span class="grow"><b>{{ store.question.title }}</b> {{ store.question.message.join(' ') }}</span>
@@ -153,6 +170,8 @@ const python = computed(() => store.project?.interpreter)
   background: var(--accent-dim);
   border-bottom: 1px solid var(--border);
 }
+.bmx-python .place { margin-left: 8px; border: 1px solid var(--border-strong); }
+.bmx-python .job .last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bmx-python .log {
   flex: 1;
   min-height: 0;

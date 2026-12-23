@@ -36,7 +36,8 @@ async function start(kind = 'python', p = project(), prepare?: (f: Fake) => void
   f.answers.project = () => p
   f.answers.packages = () => [{ name: 'idna', version: '3.6', summary: 'IDNA', requires: [], top: true }]
   f.answers.interpreters = () => ({ found: [p.interpreter], download: ['3.13'] })
-  store.running = store.job = store.jobError = ''
+  store.running = store.job = store.jobError = store.jobDone = ''
+  store.jobLog = false
   store.debugging = store.wanted = store.docked = false
   store.question = store.notice = null
   localStorage.clear()
@@ -277,7 +278,7 @@ describe('the panel in a window of its own', () => {
     const main = fake('python')
     main.api.ui.inPopup = true
     main.answers.project = () => project()
-    main.answers['ui.do'] = (a: any) => void queueMicrotask(() => main.notify('py/did', { id: a.id, result: a.name === 'snapshot' ? { view: 'run', running: 'run', title: 'Web', job: '', jobError: '', debugging: true, output: [{ id: 4, stream: 'stdout', text: 'before' }], jobOutput: [], tests: [], broken: [], collected: false, profile: null, question: { title: 'Install pytest?', message: [], actions: [{ id: 'install', label: 'Install pytest' }] } } : null }))
+    main.answers['ui.do'] = (a: any) => void queueMicrotask(() => main.notify('py/did', { id: a.id, result: a.name === 'snapshot' ? { view: 'run', running: 'run', title: 'Web', job: '', jobError: '', jobDone: '', jobLog: false, debugging: true, output: [{ id: 4, stream: 'stdout', text: 'before' }], jobOutput: [], tests: [], broken: [], collected: false, profile: null, question: { title: 'Install pytest?', message: [], actions: [{ id: 'install', label: 'Install pytest' }] } } : null }))
     activate(main.api)
     await vi.waitFor(() => expect(store.debugging).toBe(true))
     expect(idle()).toBe(false)
@@ -379,6 +380,38 @@ describe('profile', () => {
 })
 
 describe('the panel', () => {
+  it('shows an install on every page, and that it is done', async () => {
+    const f = await start()
+    store.view = 'packages'
+    const w = mount(PythonPanel)
+    f.notify('py/job', { name: 'Install requests' })
+    f.notify('py/job-output', { stream: 'stderr', text: 'Downloading requests\n' })
+    for (const view of ['run', 'tests', 'more', 'packages'] as const) {
+      store.view = view
+      await settle()
+      expect(w.find('.job').text(), view).toContain('Install requestsDownloading requests')
+    }
+    expect(w.find('.log').text()).toContain('Downloading') // as it was before leaving the page
+    expect(interpreterText()).toBe('Install requests…')
+    f.answers.stopJob = () => null
+    store.running = 'run'
+    await settle()
+    await w.find('.job').findAll('button').find((b) => b.text() === 'Stop')!.trigger('click')
+    expect([called(f, 'stopJob').length, called(f, 'stop').length]).toEqual([1, 0])
+    store.running = ''
+    store.view = 'run'
+    f.notify('py/job-end', { name: 'Install requests', error: '' })
+    await settle()
+    expect(w.find('.job').text()).toContain('Install requestsDone')
+    f.notify('py/job', { name: 'Install x' })
+    f.notify('py/job-end', { name: 'Install x', error: 'not found' })
+    await settle()
+    expect(w.find('.job').text()).toContain('not found')
+    await w.findAll('button').find((b) => b.text() === 'Show log')!.trigger('click')
+    expect([store.view, store.jobLog]).toEqual(['packages', true])
+    w.unmount()
+  })
+
   it('shows every tab', async () => {
     const f = await start('python', project({ missing: ['six'] }))
     f.answers.collectTests = () => null
