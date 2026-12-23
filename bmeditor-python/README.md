@@ -21,8 +21,8 @@ opened installs the language server, about 300 MB; Output shows how it goes.
 The **Python** panel has three tabs for every day: **Run**,
 **Packages** and **Tests**. **More** has the rest, each with a line that says
 what it is for: run options, Python versions, slow code, memory, attaching.
-The panel opens in a window of its own; the button at its top right puts it in
-the editor's bottom panel, and back. Where there is more than one thing to
+Its tab at the bottom opens it in a window of its own, and is gone while that is
+open; the button at its top right keeps it in the bottom panel, and back. Where there is more than one thing to
 run, the arrow beside Debug and the list in Run pick it.
 
 ## Warnings

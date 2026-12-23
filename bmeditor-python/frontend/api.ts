@@ -91,8 +91,8 @@ export function show(view: View) {
   })
 }
 
-// docked says whether the panel is a tab at the bottom: when the user put it
-// there, or the editor has no popups. Else that tab is not there at all.
+// docked says whether the panel shows at the bottom: when the user put it
+// there, or the editor has no popups. Else its tab there opens the window.
 export const docked = () => store.docked || !api.ui.openPopup
 
 const dockedKey = 'bmeditor-python.docked'

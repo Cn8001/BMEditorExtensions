@@ -184,13 +184,13 @@ describe('the panel in a window of its own', () => {
     return { open, shown, label: () => f.registered[0].panels![0].label }
   }
 
-  it('opens there by default, with no tab at the bottom, until it is docked', async () => {
+  it('opens there by default, its tab gone meanwhile, until it is docked', async () => {
     let w!: ReturnType<typeof windowed>
     const f = await start('python', project(), (f) => (w = windowed(f)))
-    expect(w.label()).toBe('')
+    expect(w.label()).toBe('Python')
     await run()
     await settle()
-    expect([w.open.value, w.shown]).toEqual([true, []])
+    expect([w.open.value, w.shown, w.label()]).toEqual([true, [], ''])
     f.notify('py/do', { id: '1', name: 'dock', args: ['packages'] })
     await vi.waitFor(() => expect(w.shown).toEqual(['python']))
     expect([w.open.value, w.label(), store.view]).toEqual([false, 'Python', 'packages'])
@@ -218,9 +218,29 @@ describe('the panel in a window of its own', () => {
     const ide = f.api.ide as any
     await settle()
     expect(ide.panel.tab).toBe('python')
-    store.docked = false
+    f.registered[0].reset!()
+    ide.project = { kind: 'cpp' }
     await settle()
     expect(ide.panel.tab).toBe('problems')
+  })
+
+  it('opens from its tab, comes back when closed, and leaves the bottom panel as it was', async () => {
+    let w!: ReturnType<typeof windowed>
+    const f = await start('python', project(), (f) => {
+      w = windowed(f)
+      ;(f.api.ide as any).panel = { tab: 'terminal' }
+    })
+    const ide = f.api.ide as any
+    expect(w.open.value).toBe(false)
+    for (let i = 0; i < 2; i++) {
+      expect(w.label()).toBe('Python')
+      ide.panel.tab = 'python'
+      await settle()
+      expect([w.open.value, w.label(), ide.panel.tab]).toEqual([true, '', 'terminal'])
+      w.open.value = false
+      await settle()
+    }
+    expect(w.label()).toBe('Python')
   })
 
   it('asks in the window while it is open, and takes closing it for no', async () => {

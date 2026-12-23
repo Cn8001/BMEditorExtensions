@@ -17,7 +17,7 @@ export function ours(): boolean {
   return (!kind || kind === 'empty') && !!store.project?.python
 }
 
-const tabShown = () => docked() && (ours() || store.wanted)
+const tabShown = () => (ours() || store.wanted) && !popped()
 
 const ready = () => ours() && idle()
 const python = () => ours() || isPython(api.ui.activeTab())
@@ -70,8 +70,8 @@ export function contributions(): Contributions & { status: Status[] } {
       },
     ],
     languages,
-    // The editor leaves out a panel with no label: one in a window of its
-    // own, and Python's in a project that has none.
+    // The editor leaves out a panel with no label: while it is open in a
+    // window of its own, and in a project with no Python.
     panels: [{ id: panel, get label() { return tabShown() ? 'Python' : '' }, component: PythonPanel, busy: () => !!store.running || !!store.job }],
     project: {
       when: ours,
@@ -170,6 +170,16 @@ export default function activate(editor: ExtensionAPI) {
       if (gone) bottom.panel!.tab = 'problems'
     },
     { immediate: true },
+  )
+  // Unless it is docked, its tab opens the window, and the bottom panel
+  // stays on what it showed.
+  watch(
+    () => bottom.panel?.tab,
+    (now, before) => {
+      if (now !== panel || docked()) return
+      bottom.panel!.tab = before || 'problems'
+      show(store.view)
+    },
   )
   // Another project, with no Python in it, was opened.
   watch(
