@@ -9,7 +9,8 @@
   "backend": {"command": "bin/python-host"},
   "build": {"command": ["make", "dist"], "output": "dist"},
   "languages": [
-    {"id": "python", "label": "Python", "extensions": [".py", ".pyi", ".pyw"], "icon": "icon.svg", "color": "#ffd43b", "lineComment": "#", "grammar": "python", "server": {"command": ["./bin/python-host", "lsp"], "install": "Reload the window. The extension installs its language server by itself; Output says what went wrong."}}
+    {"id": "python", "label": "Python", "extensions": [".py", ".pyi", ".pyw"], "icon": "icon.svg", "color": "#ffd43b", "lineComment": "#", "grammar": "python", "server": {"command": ["./bin/python-host", "lsp"], "install": "Reload the window. The extension installs its language server by itself; Output says what went wrong."}},
+    {"id": "uv-lock", "label": "uv lock", "fileNames": ["uv.lock"], "icon": "icon.svg", "color": "#ffd43b", "lineComment": "#", "grammar": "toml"}
   ],
   "debuggers": [
     {"id": "debugpy", "label": "Python", "languages": ["python"], "command": ["./bin/python-host", "dap"], "transport": "stdio", "install": "Reload the window. The extension installs debugpy by itself.", "entry": "stopOnEntry", "stdinArg": "stdinFrom", "launch": {"program": "${file}", "cwd": "${fileDirname}"}}
