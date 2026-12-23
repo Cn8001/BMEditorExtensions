@@ -17,7 +17,7 @@ export function ours(): boolean {
   return (!kind || kind === 'empty') && !!store.project?.python
 }
 
-const tabShown = () => (ours() || store.wanted) && !popped()
+const tabShown = () => docked() && (ours() || store.wanted)
 
 const ready = () => ours() && idle()
 const python = () => ours() || isPython(api.ui.activeTab())
@@ -70,8 +70,9 @@ export function contributions(): Contributions & { status: Status[] } {
       },
     ],
     languages,
-    // The editor leaves out a panel with no label: while it is open in a
-    // window of its own, and in a project with no Python.
+    // The editor leaves out a panel with no label. It has one only where the
+    // user docked it, in a project with Python: else a button in the top bar
+    // opens it, in a window of its own.
     panels: [{ id: panel, get label() { return tabShown() ? 'Python' : '' }, component: PythonPanel, busy: () => !!store.running || !!store.job }],
     project: {
       when: ours,
@@ -80,6 +81,7 @@ export function contributions(): Contributions & { status: Status[] } {
       run: { label: 'Run', icon: 'play', title: () => `Run ${selectedName()} (Ctrl+F5)`, run: () => run(), enabled: ready },
       debug: { label: 'Debug', icon: 'debug-alt', title: () => `Debug ${selectedName()} (F5)`, run: () => debug(), enabled: ready },
       test: { label: 'Test', icon: 'beaker', title: () => `Run every test (${store.project?.framework || 'pytest or unittest'})`, run: () => runTests(), enabled: ready },
+      more: [{ label: 'Python', icon: 'window', title: 'Run output, packages, tests and more', run: () => show(store.view) }],
       get menu() {
         return menu()
       },
@@ -102,7 +104,7 @@ export function contributions(): Contributions & { status: Status[] } {
       { id: 'py-configurations', label: 'Python: Edit Run Configurations', icon: 'settings', when: python, run: () => show('configurations') },
       { id: 'py-install', label: 'Python: Install requirements.txt', icon: 'cloud-download', when: () => ours() && !!store.project?.requirements.length && !store.job, run: () => (show('packages'), installRequirements(store.project!.requirements.find((f) => f === 'requirements.txt') ?? store.project!.requirements[0])) },
       { id: 'py-requirements', label: 'Python: Create requirements.txt from Imports', icon: 'new-file', when: () => python() && !!store.project?.interpreter, run: () => createRequirements('imports') },
-      { id: 'py-window', label: 'Python: Open the Panel in a Window', icon: 'link-external', when: () => python() && !!api.ui.openPopup, run: openWindow },
+      { id: 'py-window', label: 'Python: Open in a Window', icon: 'link-external', when: () => python() && !!api.ui.openPopup, run: openWindow },
       { id: 'py-restart', label: 'Python: Restart Language Server', icon: 'debug-restart', when: python, run: restartServer },
     ],
     keydown(e) {
@@ -170,16 +172,6 @@ export default function activate(editor: ExtensionAPI) {
       if (gone) bottom.panel!.tab = 'problems'
     },
     { immediate: true },
-  )
-  // Unless it is docked, its tab opens the window, and the bottom panel
-  // stays on what it showed.
-  watch(
-    () => bottom.panel?.tab,
-    (now, before) => {
-      if (now !== panel || docked()) return
-      bottom.panel!.tab = before || 'problems'
-      show(store.view)
-    },
   )
   // Another project, with no Python in it, was opened.
   watch(
