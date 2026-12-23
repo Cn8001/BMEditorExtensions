@@ -22,3 +22,6 @@
 - The Python in use at the right of the status bar: a click changes it (needs
   a BMEditor after 0.2.1).
 - The panel can be a window of its own.
+- Warnings do not ask for types by default, also in a project with a
+  [tool.pyright] of its own; the level can be picked for each project.
+- Three tabs for every day, Run, Packages and Tests, and the rest under More.

@@ -65,7 +65,7 @@ describe('the project', () => {
   it('lists its configurations beside Debug, and runs the selected one after saving', async () => {
     const f = await start()
     const bar = f.registered[0].project!
-    expect(bar.menu!.slice(0, 2).map((m) => [m.label, m.icon])).toEqual([['Current File', 'blank'], ['Web', 'check']])
+    expect(bar.menu!.map((m) => [m.label, m.icon])).toEqual([['app.py (open file)', 'blank'], ['Web', 'check'], ['Packages', 'package'], ['More…', 'ellipsis']])
     const order: string[] = []
     ;(f.api.session as any).saveAll = async () => void order.push('save')
     f.answers.run = () => void order.push('run')
@@ -99,9 +99,9 @@ describe('the project', () => {
 
   it('sets a uv project up before it runs', async () => {
     const f = await start('python', project({ setup: true, manager: 'uv project', interpreter: null }))
-    expect(f.toasts).toEqual(['uv project without an environment'])
+    expect(f.toasts).toEqual(['This project’s packages are not installed yet'])
     const w = mount(PythonPanel)
-    expect(w.text()).toContain('Set up with uv sync')
+    expect(w.text()).toContain('Set up')
     w.unmount()
     f.api.ui.ask = async () => 'sync'
     let made = false
@@ -309,7 +309,7 @@ describe('the panel', () => {
     const f = await start('python', project({ missing: ['six'] }))
     f.answers.collectTests = () => null
     const w = mount(PythonPanel)
-    const texts: Record<string, string> = { run: 'Profile time', packages: 'Not installed: six', environments: '.venv', tests: 'Run all', configurations: 'FastAPI', profile: 'Running process' }
+    const texts: Record<string, string> = { run: 'Run Web', more: 'Find slow code', packages: 'Not installed: six', environments: '.venv', tests: 'Run all', configurations: 'FastAPI', profile: 'Running process' }
     for (const [view, text] of Object.entries(texts)) {
       store.view = view as any
       await settle()
@@ -322,6 +322,47 @@ describe('the panel', () => {
     await settle()
     expect(w.text()).toContain('app.py:4')
     expect(w.text()).toContain('50.0%')
+    w.unmount()
+  })
+
+  it('has three everyday tabs, and the rest behind More', async () => {
+    const f = await start('python', project({ configurations: [{ name: 'Current File', kind: 'file', target: '${file}', origin: 'found' }], selected: 'Current File' }))
+    expect(f.registered[0].project!.menu!.map((m) => m.label)).toEqual(['Packages', 'More…'])
+    store.view = 'run'
+    const w = mount(PythonPanel)
+    expect(w.findAll('[role=tab]').map((b) => b.text())).toEqual(['Run', 'Packages', 'Tests', 'More'])
+    expect(w.text()).toContain('Run app.py (open file)')
+    expect(w.find('select').exists()).toBe(false)
+    await w.findAll('[role=tab]')[3].trigger('click')
+    await w.findAll('button').find((b) => b.text().startsWith('Run options'))!.trigger('click')
+    expect(store.view).toBe('configurations')
+    expect(w.find('[aria-selected=true]').text()).toBe('More')
+    await w.findAll('[role=tab]')[3].trigger('click')
+    expect(store.view).toBe('more')
+    w.unmount()
+  })
+
+  it('sets the level of warnings for the project', async () => {
+    const f = await start()
+    f.answers.setLevel = () => null
+    store.view = 'more'
+    const w = mount(PythonPanel)
+    await w.find('select').setValue('off')
+    expect(called(f, 'setLevel')).toEqual([{ level: 'off' }])
+    w.unmount()
+  })
+
+  it('filters the packages by what is typed, and installs it', async () => {
+    const f = await start()
+    f.answers.install = () => void queueMicrotask(() => f.notify('py/job-end', { name: 'Install', error: '' }))
+    store.view = 'packages'
+    const w = mount(PythonPanel)
+    await settle()
+    await w.find('input').setValue('zzz')
+    expect(w.text()).toContain('idna')
+    await w.find('form').trigger('submit')
+    await settle()
+    expect(called(f, 'install')).toEqual([{ names: ['zzz'], dev: false }])
     w.unmount()
   })
 

@@ -17,6 +17,7 @@ const kinds: Record<Kind, { label: string; target: string; hint: string }> = {
 const own = ref<Configuration[]>([])
 const at = ref('') // the shown one's name
 const dirty = ref(false)
+const more = ref(false)
 
 watch(
   () => store.project,
@@ -91,16 +92,19 @@ async function go(start: (t: { name: string }) => unknown) {
     </div>
     <form v-if="shown" class="scroll form" @submit.prevent="save" @input="dirty = true">
       <p v-if="!editable" class="note dim">Found in the project. <button type="button" @click="add(shown)">Copy to edit</button></p>
-      <fieldset :disabled="!editable">
-        <label>Name<input :value="shown.name" @input="rename(($event.target as HTMLInputElement).value)" /></label>
-        <label>Kind<select v-model="shown.kind"><option v-for="(k, id) in kinds" :key="id" :value="id">{{ k.label }}</option></select></label>
-        <label>{{ kinds[shown.kind].target }}<input v-model="shown.target" :placeholder="kinds[shown.kind].hint" spellcheck="false" /></label>
-        <label>Arguments<input v-model="shown.args" spellcheck="false" /></label>
-        <label>Environment<textarea v-model="env" rows="3" placeholder="NAME=value, one a line" spellcheck="false" /></label>
-        <label>.env file<input v-model="shown.envFile" placeholder=".env" spellcheck="false" /></label>
-        <label>Working folder<input v-model="shown.cwd" placeholder="The project's folder" spellcheck="false" /></label>
-        <label>Python options<input v-model="shown.pythonArgs" placeholder="-X dev" spellcheck="false" /></label>
-      </fieldset>
+      <div class="fields">
+        <label>Name<input :disabled="!editable" :value="shown.name" @input="rename(($event.target as HTMLInputElement).value)" /></label>
+        <label>Kind<select :disabled="!editable" v-model="shown.kind"><option v-for="(k, id) in kinds" :key="id" :value="id">{{ k.label }}</option></select></label>
+        <label>{{ kinds[shown.kind].target }}<input :disabled="!editable" v-model="shown.target" :placeholder="kinds[shown.kind].hint" spellcheck="false" /></label>
+        <label>Arguments<input :disabled="!editable" v-model="shown.args" spellcheck="false" /></label>
+        <button type="button" class="fold" :aria-expanded="more" @click="more = !more"><i class="codicon" :class="more ? 'codicon-chevron-down' : 'codicon-chevron-right'" />Environment, folder and Python options</button>
+        <template v-if="more">
+        <label>Environment<textarea :disabled="!editable" v-model="env" rows="3" placeholder="NAME=value, one a line" spellcheck="false" /></label>
+        <label>.env file<input :disabled="!editable" v-model="shown.envFile" placeholder=".env" spellcheck="false" /></label>
+        <label>Working folder<input :disabled="!editable" v-model="shown.cwd" placeholder="The project's folder" spellcheck="false" /></label>
+        <label>Python options<input :disabled="!editable" v-model="shown.pythonArgs" placeholder="-X dev" spellcheck="false" /></label>
+        </template>
+      </div>
       <div class="acts">
         <button class="primary" :disabled="!dirty">Save</button>
         <button type="button" :disabled="!idle()" @click="go(run)"><i class="codicon codicon-play good" />Run</button>
@@ -117,8 +121,9 @@ async function go(start: (t: { name: string }) => unknown) {
 .bmx-python .list { flex: 0 0 220px; display: flex; flex-direction: column; gap: 1px; padding: 6px; border-right: 1px solid var(--border); }
 .bmx-python .list button .dim { margin-left: auto; }
 .bmx-python .form { padding: 8px 14px; }
-.bmx-python fieldset { display: grid; gap: 6px; max-width: 620px; border: none; padding: 0; margin: 0; }
-.bmx-python fieldset label { display: grid; grid-template-columns: 120px 1fr; align-items: center; color: var(--text-dim); }
+.bmx-python .fields { display: grid; gap: 6px; max-width: 620px; border: none; padding: 0; margin: 0; }
+.bmx-python .fields label { display: grid; grid-template-columns: 120px 1fr; align-items: center; color: var(--text-dim); }
+.bmx-python .fold { justify-self: start; padding-left: 0; }
 .bmx-python textarea { font-family: var(--font-mono); resize: vertical; }
 .bmx-python .acts { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .bmx-python .note { margin: 0 0 8px; }

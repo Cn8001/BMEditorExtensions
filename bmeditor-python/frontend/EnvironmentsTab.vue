@@ -7,6 +7,7 @@ import LogView from './LogView.vue'
 const found = ref<Interpreter[]>([])
 const download = ref<string[]>([])
 const loading = ref(false)
+const adding = ref(false)
 const name = ref('.venv')
 const python = ref('')
 
@@ -32,23 +33,26 @@ const start = () => createEnvironment(name.value.trim(), python.value, found.val
 
 <template>
   <div>
-    <form class="bar" @submit.prevent="start">
-      <span>New environment</span>
-      <input v-model="name" aria-label="Folder" spellcheck="false" size="10" />
+    <div class="bar">
+      <button :class="{ on: adding }" :aria-expanded="adding" @click="adding = !adding"><i class="codicon codicon-add" />New environment</button>
+      <button @click="browseInterpreter()"><i class="codicon codicon-folder-opened" />Another Python…</button>
+      <span class="grow" />
+      <button :disabled="loading" title="Look again" @click="read"><i class="codicon codicon-refresh" /></button>
+    </div>
+    <form v-if="adding" class="bar" @submit.prevent="start">
+      <span class="dim">A folder with this project's own packages.</span>
+      <input v-model="name" aria-label="Folder" title="Folder" spellcheck="false" size="10" />
       <select v-model="python" aria-label="Python version">
         <option value="">Any Python</option>
         <optgroup v-if="bases.length" label="Installed"><option v-for="i in bases" :key="i.path" :value="i.path">{{ i.version }} ({{ i.path }})</option></optgroup>
         <optgroup label="Found or downloaded by uv"><option v-for="v in download" :key="v" :value="v">{{ v }}</option></optgroup>
       </select>
       <button class="primary" :disabled="!!store.job || !name.trim()">Create</button>
-      <span class="grow" />
-      <button type="button" @click="browseInterpreter()"><i class="codicon codicon-folder-opened" />Other…</button>
-      <button type="button" :disabled="loading" title="Look again" @click="read"><i class="codicon codicon-refresh" /></button>
     </form>
     <p v-if="store.project!.problem" class="notice"><i class="codicon codicon-warning warn" />{{ store.project!.problem }}</p>
     <LogView v-if="store.job || store.jobError" :log="jobOutput" />
     <div v-else class="scroll">
-      <p v-if="!found.length" class="empty">{{ loading ? 'Looking for Python…' : 'No Python was found. Create an environment above: uv downloads the Python for it.' }}</p>
+      <p v-if="!found.length" class="empty">{{ loading ? 'Looking for Python…' : 'No Python was found. Make a new environment above: Python is downloaded for it.' }}</p>
       <table v-else>
         <thead><tr><th /><th>Python</th><th>Kind</th><th>Path</th><th /></tr></thead>
         <tbody>

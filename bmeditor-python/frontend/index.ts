@@ -1,8 +1,8 @@
 import { watch } from 'vue'
 import type { Contributions, ExtensionAPI, ProjectAction } from '../bmext/bmeditor'
 import { api, isPython, jobOutput, load, openWindow, output, panel, restartServer, setApi, show, store } from './api'
-import { attachPort, catchUp, collectTests, createRequirements, debug, debugEnded, idle, installFor, installRequirements, interpreterItems, interpreterText, listen, pickInterpreter, profile, run, runTests, select, selectedName, stop } from './jobs'
-import { languages, refreshAll, setLens } from './languages'
+import { attachPort, catchUp, collectTests, createRequirements, debug, debugEnded, debugTests, idle, installFor, installRequirements, interpreterItems, interpreterText, labelOf, listen, pickInterpreter, profile, run, runTests, select, selectedName, stop } from './jobs'
+import { languages, refreshAll } from './languages'
 import { profiles } from './profile'
 import PythonPanel from './PythonPanel.vue'
 import { popup, tell } from './remote'
@@ -22,23 +22,19 @@ const python = () => ours() || isPython(api.ui.activeTab())
 const file = () => isPython(api.ui.activeTab()) && idle()
 const thisFile = () => ({ name: '', file: api.ui.activeTab()?.path })
 
+// The arrow beside Debug: what to run, where there is a choice, and the
+// panel. Everything else is on the panel's More page and in the palette.
 function menu(): ProjectAction[] {
   const p = store.project
-  const rows: ProjectAction[] = (p?.configurations ?? []).map((c) => ({
-    label: c.name,
-    icon: c.name === p!.selected ? 'check' : c.origin === 'task' ? 'terminal' : 'blank',
-    title: c.origin === 'task' ? 'pyproject.toml' : [c.kind, c.target].filter(Boolean).join(' '),
-    run: () => select(c.name),
-  }))
+  const list = p?.configurations ?? []
   return [
-    ...rows,
-    { label: 'Edit Configurations…', icon: 'settings', run: () => show('configurations') },
-    { label: 'Profile Time', icon: 'flame', title: selectedName, run: () => profile('cpu'), enabled: ready },
-    { label: 'Profile Memory', icon: 'graph', title: selectedName, run: () => profile('mem'), enabled: ready },
-    { label: 'Attach to host:port…', icon: 'plug', run: attachPort, enabled: ready },
-    { label: 'Attach to a Process…', icon: 'server-process', run: () => show('profile') },
-    { label: 'Packages', icon: 'package', run: () => show('packages') },
-    { label: 'Environments', icon: 'vm', title: () => (p?.setup ? 'Not set up' : p?.interpreter ? `Python ${p.interpreter.version}` : 'None'), run: () => show('environments') },
+    ...(list.length > 1 ? list : []).map((c) => ({
+      label: labelOf(c),
+      icon: c.name === p!.selected ? 'check' : 'blank',
+      run: () => select(c.name),
+    })),
+    { label: 'Packages', icon: 'package', title: 'Install and remove', run: () => show('packages') },
+    { label: 'More…', icon: 'ellipsis', title: 'Run options, Python versions, slow code', run: () => show('more') },
   ]
 }
 
@@ -64,7 +60,7 @@ export function contributions(): Contributions & { status: Status[] } {
       {
         id: 'interpreter',
         text: interpreterText,
-        title: () => (store.project?.setup ? 'This uv project has no .venv yet' : `Python: ${store.project?.interpreter?.path ?? 'none'}`) + '\nClick to change',
+        title: () => (store.project?.setup ? 'Not set up yet' : `Python: ${store.project?.interpreter?.path ?? 'none'}`) + '\nClick to change',
         warn: () => !store.project?.interpreter || !!store.project.setup,
         when: () => !!store.project && python(),
         items: interpreterItems,
@@ -96,6 +92,7 @@ export function contributions(): Contributions & { status: Status[] } {
       { id: 'py-profile', label: 'Python: Profile Time', icon: 'flame', when: ready, run: () => profile('cpu') },
       { id: 'py-memory', label: 'Python: Profile Memory', icon: 'graph', when: ready, run: () => profile('mem') },
       { id: 'py-attach', label: 'Python: Attach to host:port', icon: 'plug', when: () => python() && idle(), run: attachPort },
+      { id: 'py-debug-tests', label: 'Python: Debug All Tests', icon: 'debug-alt', when: ready, run: () => debugTests() },
       { id: 'py-packages', label: 'Python: Packages', icon: 'package', when: python, run: () => show('packages') },
       { id: 'py-environments', label: 'Python: Select Interpreter', icon: 'vm', when: python, run: () => show('environments') },
       { id: 'py-configurations', label: 'Python: Edit Run Configurations', icon: 'settings', when: python, run: () => show('configurations') },
@@ -127,7 +124,6 @@ async function readSettings() {
   const s = await api.settings().catch(() => null)
   if (!s) return
   formatOnSave = s.values.formatOnSave === 'true'
-  setLens(s.values.testLens !== 'false')
 }
 
 export default function activate(editor: ExtensionAPI) {

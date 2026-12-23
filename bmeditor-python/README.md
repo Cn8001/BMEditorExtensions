@@ -18,15 +18,25 @@ opened installs the language server, about 300 MB; Output shows how it goes.
 | F10, F11 | Start and stop on the first line |
 | Shift+Alt+F | Format with Ruff |
 
-The arrow beside Debug picks what Run and Debug start. Everything else is in
-the **Python** panel at the bottom, which its own button opens in a window.
+The **Python** panel at the bottom has three tabs for every day: **Run**,
+**Packages** and **Tests**. **More** has the rest, each with a line that says
+what it is for: run options, Python versions, slow code, memory, attaching,
+and a window of its own for the panel. Where there is more than one thing to
+run, the arrow beside Debug and the list in Run pick it.
+
+## Warnings
+
+**Warnings** in Settings is Basic by default, which does not ask for types.
+A project can have a level of its own: in the **Python** panel under **More**,
+or in its Project Settings. A `typeCheckingMode` in its pyproject.toml or
+pyrightconfig.json comes before Settings, and the panel's pick before all.
 
 ## Environments and packages
 
 The status bar shows the Python in use, at the right; a click changes it. That
-needs a BMEditor after 0.2.1; before, use the **Environments** tab.
+needs a BMEditor after 0.2.1; before, use **More**, **Python versions**.
 
-The interpreter is the one picked in **Environments**, else the project's
+The interpreter is the one picked there, else the project's
 `.venv` or `venv`, else the active environment, else the first on PATH.
 Environments made by uv, pyenv, conda and Poetry are found too. Packages are
 never installed into the system's Python: the extension offers a `.venv`.
@@ -45,12 +55,12 @@ not changed: packages go in with pip.
 On an import that is not installed, the quick fix **Install** adds its package.
 Where the package's name is not known, it asks for it.
 
-**Create requirements.txt** writes the environment's top-level packages, all
+**Create requirements.txt**, in Packages under **Options**, writes the environment's top-level packages, all
 of them (freeze), or what the project imports. Imports whose package is not
 known are named, not guessed. A file that is there is never replaced without
 asking.
 
-## Run configurations
+## Run options
 
 The open file, and the Django, Flask and FastAPI apps found in the project,
 can be run at once. Configurations add arguments, environment, a `.env` file,
@@ -67,8 +77,8 @@ reloader, because the editor follows one process; child processes run
 without the debugger.
 
 To attach, start the program with `python -m debugpy --listen 5678 app.py`
-and use **Attach to host:port**. Attaching to a process that was not started
-so is in the Profile tab under **Running process**; on Linux it needs gdb and
+and use **More**, **Connect to a debugger**. Attaching to a process that was not started
+so is in **More** under **Programs already running**; on Linux it needs gdb and
 the right to look into the process.
 
 ## Tests
@@ -78,11 +88,11 @@ debug it in the editor, and failures go to Problems.
 
 ## Profiling
 
-- **Time** samples every thread many times a second: a flame graph, functions
+- **Find slow code** samples every thread many times a second: a flame graph, functions
   and lines, with the cost beside each line in the editor. C code that does
   not let go of Python's lock delays the samples.
-- **Memory** shows the lines that hold the most, near the peak and at the end.
-- **Running process** records a program that already runs, with py-spy. Linux
+- **Find memory use** shows the lines that hold the most, near the peak and at the end.
+- **Programs already running** records a program that already runs, with py-spy. Linux
   allows that only for root by default, and macOS always; the extension then
   gives the command to run in a terminal, and **Open** shows its file.
 

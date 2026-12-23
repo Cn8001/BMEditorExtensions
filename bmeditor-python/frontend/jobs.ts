@@ -1,5 +1,5 @@
 import type { DebugLaunch } from '../bmext/bmeditor'
-import { api, basename, call, fail, isPython, jobOutput, load, output, relative, restartServer, show, store, type Interpreter, type Line, type View } from './api'
+import { api, basename, call, fail, isPython, jobOutput, load, output, relative, restartServer, show, store, type Configuration, type Interpreter, type Line, type View } from './api'
 import { profiles, type Profile } from './profile'
 import { begin as beginTests, ended as endedTests, hear, tests, type Test, type TestEvent } from './tests'
 import { refreshAll } from './languages'
@@ -329,12 +329,26 @@ export const installFor = action('installFor', async (w: { module: string; packa
 
 export const installRequirements = (file: string) => job('installRequirements', { file })
 
-export const selectedName = () => store.project?.selected || basename(activeFile()) || 'Python'
+// labelOf names what a configuration runs: the open file by its name.
+export function labelOf(c: Configuration): string {
+  if (c.target !== '${file}' || c.origin !== 'found') return c.name
+  const file = basename(activeFile())
+  return file ? `${file} (open file)` : 'The open file'
+}
+
+export const selectedName = () => {
+  const c = store.project?.configurations.find((x) => x.name === store.project!.selected)
+  return c ? labelOf(c) : basename(activeFile()) || 'Python'
+}
 
 // The environments' actions, which ask before they remove anything.
 
 export const useInterpreter = action('useInterpreter', async (path: string) => {
   await call('setInterpreter', { path }).catch((err) => fail('Use interpreter', err)) // py/changed does the rest
+})
+
+export const setLevel = action('setLevel', async (level: string) => {
+  await call('setLevel', { level }).catch((err) => fail('Warnings', err)) // py/changed does the rest
 })
 
 export const browseInterpreter = action('browseInterpreter', async () => {

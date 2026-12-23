@@ -27,21 +27,20 @@ onMounted(() => {
 <template>
   <div>
     <div class="bar">
-      <button :disabled="!idle()" @click="runTests()"><i class="codicon codicon-run-all good" />Run all</button>
-      <button :disabled="!idle() || !failed.length" @click="runTests(failed)"><i class="codicon codicon-debug-rerun" />Run failed</button>
-      <button :disabled="!idle()" @click="debugTests()"><i class="codicon codicon-debug-alt" />Debug all</button>
+      <button class="primary" :disabled="!idle()" @click="runTests()"><i class="codicon codicon-run-all" />Run all</button>
+      <button v-if="failed.length" :disabled="!idle()" @click="runTests(failed)"><i class="codicon codicon-debug-rerun" />Run failed</button>
       <button :disabled="!idle()" title="Find the tests again" @click="collectTests()"><i class="codicon codicon-refresh" /></button>
-      <button :class="{ on: failedOnly }" @click="failedOnly = !failedOnly">Failed only</button>
+      <button v-if="failed.length || failedOnly" :class="{ on: failedOnly }" @click="failedOnly = !failedOnly">Show only failed</button>
       <span class="grow" />
       <span v-if="count.passed" class="good">{{ count.passed }} passed</span>
       <span v-if="count.failed" class="bad">{{ count.failed }} failed</span>
       <span v-if="count.skipped" class="dim">{{ count.skipped }} skipped</span>
-      <span class="dim">{{ count.all }} tests, {{ store.project!.framework || 'no framework' }}</span>
+      <span class="dim">{{ count.all }} tests</span>
     </div>
     <div class="split">
       <div class="scroll tree">
         <div v-for="b in tests.broken" :key="b.id" class="row" @click="picked = b.id"><i class="codicon codicon-warning warn" />{{ b.id }}<span class="dim">does not load</span></div>
-        <p v-if="!list.length && !tests.broken.length" class="empty">{{ store.running ? 'Looking for tests…' : failedOnly ? 'No test failed.' : 'No tests found. Tests are functions named test_… in files named test_….py.' }}</p>
+        <p v-if="!list.length && !tests.broken.length" class="empty">{{ store.running ? 'Looking for tests…' : failedOnly ? 'No test failed.' : 'No tests yet. Make a file named test_something.py with a function named test_something, and it shows here.' }}</p>
         <template v-for="g in list" :key="g.file">
           <div class="row" @click="closed.has(g.file) ? closed.delete(g.file) : closed.add(g.file)">
             <i class="codicon" :class="closed.has(g.file) ? 'codicon-chevron-right' : 'codicon-chevron-down'" /><i class="codicon" :class="'codicon-' + icon(outcomeOf(g.tests))" />{{ relative(g.file) }}

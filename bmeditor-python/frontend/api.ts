@@ -40,6 +40,7 @@ export interface Project {
   configurations: Configuration[]
   configProblem?: string
   selected: string
+  level?: string // of warnings, '' for the setting's
   requirements: string[]
   missing: string[]
   setup?: boolean // a uv project whose .venv is not there yet
@@ -49,7 +50,7 @@ export interface Project {
   changed: boolean
 }
 
-export type View = 'run' | 'packages' | 'environments' | 'tests' | 'configurations' | 'profile'
+export type View = 'run' | 'packages' | 'environments' | 'tests' | 'configurations' | 'profile' | 'more'
 
 export let api: ExtensionAPI
 
@@ -144,10 +145,10 @@ export async function load(): Promise<void> {
     if (api.ui.inPopup) return // the main window says the rest
     if (p.setup && !told.has(p.root)) {
       told.add(p.root)
-      api.ui.toast('info', 'uv project without an environment', 'Python panel: Set up with uv sync')
+      api.ui.toast('info', 'This project’s packages are not installed yet', 'Python panel: Set up')
     } else if (p.python && p.missing.length && p.interpreter?.local && !told.has(p.root)) {
       told.add(p.root)
-      api.ui.toast('info', `${p.missing.length} of the project's requirements ${p.missing.length === 1 ? 'is' : 'are'} not installed`, p.manager === 'uv project' ? 'Python panel, Packages: uv sync' : 'Python panel, Packages: Install requirements')
+      api.ui.toast('info', `${p.missing.length} of the project's requirements ${p.missing.length === 1 ? 'is' : 'are'} not installed`, 'Python panel, Packages: Install them')
     }
   } catch (err) {
     if (mine !== loads) return

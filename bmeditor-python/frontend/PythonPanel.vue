@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { api, dock, openWindow, store, type View } from './api'
+import { dock, openWindow, store, type View } from './api'
 import { job, stop } from './jobs'
 import { popped } from './remote'
 import { outcomeOf, tests } from './tests'
 import ConfigurationsTab from './ConfigurationsTab.vue'
 import EnvironmentsTab from './EnvironmentsTab.vue'
+import MoreTab from './MoreTab.vue'
 import PackagesTab from './PackagesTab.vue'
 import ProfileTab from './ProfileTab.vue'
 import RunTab from './RunTab.vue'
 import TestsTab from './TestsTab.vue'
 
-const views: { id: View; label: string; component: object }[] = [
-  { id: 'run', label: 'Run', component: RunTab },
-  { id: 'packages', label: 'Packages', component: PackagesTab },
-  { id: 'environments', label: 'Environments', component: EnvironmentsTab },
-  { id: 'tests', label: 'Tests', component: TestsTab },
-  { id: 'configurations', label: 'Configurations', component: ConfigurationsTab },
-  { id: 'profile', label: 'Profile', component: ProfileTab },
+// Three tabs for every day. The other views open from More, and have a way
+// back to it.
+const tabs: { id: View; label: string; icon: string }[] = [
+  { id: 'run', label: 'Run', icon: 'play' },
+  { id: 'packages', label: 'Packages', icon: 'package' },
+  { id: 'tests', label: 'Tests', icon: 'beaker' },
+  { id: 'more', label: 'More', icon: 'ellipsis' },
 ]
-const view = computed(() => views.find((v) => v.id === store.view)!)
+const views: Record<View, object> = { run: RunTab, packages: PackagesTab, tests: TestsTab, more: MoreTab, configurations: ConfigurationsTab, environments: EnvironmentsTab, profile: ProfileTab }
+const under: Partial<Record<View, string>> = { configurations: 'Run options', environments: 'Python versions', profile: 'Speed and memory' }
+const tab = computed(() => (under[store.view] ? 'more' : store.view))
 const failed = computed(() => outcomeOf([...tests.all.values()]) === 'failed')
 function setUp() {
   store.view = 'packages'
@@ -31,15 +34,14 @@ const python = computed(() => store.project?.interpreter)
 <template>
   <div class="bmx-python">
     <nav class="tabs" role="tablist">
-      <button v-for="v in views" :key="v.id" role="tab" :aria-selected="v.id === store.view" :class="{ on: v.id === store.view }" @click="store.view = v.id">
-        {{ v.label }}<i v-if="v.id === 'tests' && failed" class="codicon codicon-error bad" />
+      <button v-for="t in tabs" :key="t.id" role="tab" :aria-selected="t.id === tab" :class="{ on: t.id === tab }" @click="store.view = t.id">
+        <i class="codicon" :class="'codicon-' + t.icon" />{{ t.label }}<i v-if="t.id === 'tests' && failed" class="codicon codicon-error bad" />
       </button>
+      <span v-if="under[store.view]" class="dim">› {{ under[store.view] }}</span>
       <span class="grow" />
       <span v-if="store.running || store.job" class="busy"><i class="codicon codicon-loading codicon-modifier-spin" />{{ store.job || store.title }}</span>
       <button v-if="store.running || store.job" title="Stop" @click="stop()"><i class="codicon codicon-debug-stop bad" />Stop</button>
-      <button v-if="python" class="python" :title="python.path" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
-      <button v-if="api.ui.inPopup" title="Back to the bottom panel" @click="dock()"><i class="codicon codicon-layout-panel" /></button>
-      <button v-else-if="api.ui.openPopup && !popped()" title="Open in a window of its own" @click="openWindow()"><i class="codicon codicon-link-external" /></button>
+      <button v-if="python" class="python" :title="`${python.path}\nClick to use another`" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
     </nav>
     <p v-if="popped()" class="empty">
       Python is open in a window of its own. <button @click="openWindow()">Show it</button><button @click="dock()">Back to the panel</button>
@@ -47,10 +49,10 @@ const python = computed(() => store.project?.interpreter)
     <p v-else-if="!store.project" class="empty">Open a folder with Python files.</p>
     <div v-if="store.project?.setup && !store.job && !popped()" class="notice">
       <i class="codicon codicon-warning warn" />
-      <span class="grow">This uv project has no environment yet. uv sync creates .venv and installs its packages.</span>
-      <button class="primary" @click="setUp">Set up with uv sync</button>
+      <span class="grow">This project’s packages are not installed yet.</span>
+      <button class="primary" title="uv sync: creates .venv and installs what uv.lock lists" @click="setUp">Set up</button>
     </div>
-    <component :is="view.component" v-if="store.project && !popped()" class="view" />
+    <component :is="views[store.view]" v-if="store.project && !popped()" class="view" />
   </div>
 </template>
 

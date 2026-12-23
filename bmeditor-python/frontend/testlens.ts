@@ -91,8 +91,7 @@ class Lens extends WidgetType {
   }
 }
 
-function lenses(state: EditorState, path: string, on: boolean): DecorationSet {
-  if (!on) return Decoration.none
+function lenses(state: EditorState, path: string): DecorationSet {
   const found = testsIn(state.doc.iterLines(), path)
   if (!found.length) return Decoration.none
   const known = [...tests.all.values()]
@@ -105,12 +104,12 @@ function lenses(state: EditorState, path: string, on: boolean): DecorationSet {
   return Decoration.set(marks, true)
 }
 
-export function testLens(path: string, on: () => boolean): Extension {
+export function testLens(path: string): Extension {
   if (!isTestFile(path)) return []
   return [
     StateField.define<DecorationSet>({
-      create: (state) => lenses(state, path, on()),
-      update: (deco, tr) => (tr.docChanged || tr.effects.some((e) => e.is(refreshLens)) ? lenses(tr.state, path, on()) : deco),
+      create: (state) => lenses(state, path),
+      update: (deco, tr) => (tr.docChanged || tr.effects.some((e) => e.is(refreshLens)) ? lenses(tr.state, path) : deco),
       provide: (f) => EditorView.decorations.from(f),
     }),
     EditorView.baseTheme({

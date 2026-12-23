@@ -13,15 +13,7 @@ let grammar: Extension | null = null
 
 function support(tab: Tab): Extension {
   grammar ??= Prec.high(new LanguageSupport(python().language))
-  return [grammar, testLens(tab.path, () => lens), hotNotes(tab.path), EditorView.contentAttributes.of({ 'data-python': '' })]
-}
-
-let lens = true
-
-export function setLens(on: boolean) {
-  if (lens === on) return
-  lens = on
-  refreshAll()
+  return [grammar, testLens(tab.path), hotNotes(tab.path), EditorView.contentAttributes.of({ 'data-python': '' })]
 }
 
 export const languages = [{ id: 'python', support }]
