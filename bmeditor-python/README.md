@@ -18,10 +18,11 @@ opened installs the language server, about 300 MB; Output shows how it goes.
 | F10, F11 | Start and stop on the first line |
 | Shift+Alt+F | Format with Ruff |
 
-The **Python** panel at the bottom has three tabs for every day: **Run**,
+The **Python** panel has three tabs for every day: **Run**,
 **Packages** and **Tests**. **More** has the rest, each with a line that says
-what it is for: run options, Python versions, slow code, memory, attaching,
-and a window of its own for the panel. Where there is more than one thing to
+what it is for: run options, Python versions, slow code, memory, attaching.
+The panel opens in a window of its own; the button at its top right puts it in
+the editor's bottom panel, and back. Where there is more than one thing to
 run, the arrow beside Debug and the list in Run pick it.
 
 ## Warnings

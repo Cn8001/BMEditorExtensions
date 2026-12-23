@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { api, call, fail, isPython, relative, store, type Configuration, type Kind, type Project } from './api'
 import { debug, idle, run, select } from './jobs'
+import { say } from './remote'
 
 const kinds: Record<Kind, { label: string; target: string; hint: string }> = {
   file: { label: 'Python file', target: 'File', hint: 'app.py, or ${file} for the open one' },
@@ -63,7 +64,7 @@ function remove() {
 async function save(): Promise<boolean> {
   const names = own.value.map((c) => c.name.trim())
   if (names.some((n) => !n) || new Set(names).size !== names.length) {
-    api.ui.toast('error', 'Each configuration needs a name of its own.')
+    say('error', 'Each configuration needs a name of its own.')
     return false
   }
   try {

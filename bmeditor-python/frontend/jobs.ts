@@ -3,7 +3,7 @@ import { api, basename, call, fail, isPython, jobOutput, load, output, relative,
 import { profiles, type Profile } from './profile'
 import { begin as beginTests, ended as endedTests, hear, tests, type Test, type TestEvent } from './tests'
 import { refreshAll } from './languages'
-import { action, follow, serve, tell, type Told } from './remote'
+import { action, ask, follow, prompt, say, serve, tell, type Question, type Told } from './remote'
 
 // What the backend runs: a program (run, tests, profile), and a job on the
 // environment (an install). It answers at once and tells how it goes.
@@ -63,7 +63,7 @@ export function listen() {
   api.on('py/job-end', async (j: { name: string; error: string }) => {
     store.job = ''
     store.jobError = j.error === 'stopped' ? '' : j.error
-    if (store.jobError && !api.ui.inPopup) api.ui.toast('error', `${j.name} failed`, 'See Packages in the Python panel.')
+    if (store.jobError && !api.ui.inPopup) say('error', `${j.name} failed`, 'See Packages in the Python panel.')
     await load()
     store.environment++
     if (!api.ui.inPopup) void restartServer()
@@ -87,6 +87,7 @@ interface Snapshot {
   broken: { id: string; text: string }[]
   collected: boolean
   profile: Profile | null
+  question: Question | null
 }
 
 const snapshot = action('snapshot', async (): Promise<Snapshot> => ({
@@ -102,12 +103,13 @@ const snapshot = action('snapshot', async (): Promise<Snapshot> => ({
   broken: tests.broken,
   collected: tests.collected,
   profile: profiles.current,
+  question: store.question,
 }))
 
 // catchUp fills a popup's store as its window opens.
 export async function catchUp() {
   const s = await snapshot()
-  Object.assign(store, { view: s.view, running: s.running, title: s.title, job: s.job, jobError: s.jobError, debugging: s.debugging })
+  Object.assign(store, { view: s.view, running: s.running, title: s.title, job: s.job, jobError: s.jobError, debugging: s.debugging, question: s.question })
   output.set(s.output)
   jobOutput.set(s.jobOutput)
   tests.all = new Map(s.tests.map((t) => [t.id, t]))
@@ -121,6 +123,8 @@ function told(t: Told) {
   if (t.debugging !== undefined) store.debugging = t.debugging
   if (t.begin) beginTests(...t.begin)
   if (t.ended) endedTests()
+  if (t.question !== undefined) store.question = t.question
+  if (t.notice) store.notice = t.notice
   if (t.profile !== undefined) profiles.current = t.profile as Profile | null
 }
 
@@ -156,7 +160,7 @@ export const job = action('job', async (method: string, params?: unknown, retrie
 // offerEnvironment asks to make a .venv where there is none to install to.
 async function offerEnvironment(err: unknown): Promise<boolean> {
   const said = api.ui.failureOf(err).message
-  const answer = await api.ui.ask?.({
+  const answer = await ask({
     title: 'Create a virtual environment?',
     message: [said, 'A .venv in the project keeps its packages apart from everything else.'],
     actions: [
@@ -199,13 +203,13 @@ async function begun(title: string, start: () => Promise<unknown>): Promise<bool
     let again = false
     if (f.code === 'NEED_ENV') again = await offerEnvironment(err)
     else if (f.code === 'NEED_SETUP') {
-      const answer = await api.ui.ask?.({ title: 'Set up the uv project?', message: [f.message], actions: [{ id: 'sync', label: 'Run uv sync', primary: true }] })
+      const answer = await ask({ title: 'Set up the uv project?', message: [f.message], actions: [{ id: 'sync', label: 'Run uv sync', primary: true }] })
       if (answer === 'sync') {
         show('packages')
         again = await job('sync')
       }
     } else if (f.code === 'NO_PYTEST') {
-      const answer = await api.ui.ask?.({ title: 'Install pytest?', message: [f.message], actions: [{ id: 'install', label: 'Install pytest', primary: true }] })
+      const answer = await ask({ title: 'Install pytest?', message: [f.message], actions: [{ id: 'install', label: 'Install pytest', primary: true }] })
       again = answer === 'install' && (await job('install', { names: ['pytest'], dev: true }))
     } else fail(title, err)
     if (!again) return false
@@ -228,7 +232,7 @@ export const run = action('run', async (t: Target = {}) => {
 })
 
 export const debug = action('debug', async (t: Target = {}) => {
-  if (!api.debug) return api.ui.toast('error', 'Debugging needs a newer BMEditor.')
+  if (!api.debug) return say('error', 'Debugging needs a newer BMEditor.')
   await begun('Debug', async () => api.debug!.start(await call<DebugLaunch>('debugLaunch', target(t))))
 })
 
@@ -271,10 +275,10 @@ export const select = action('select', async (name: string) => {
 
 // attach asks for host:port, or takes a process, and debugs it.
 export const attachPort = action('attachPort', async () => {
-  const at = await api.ui.prompt?.({ title: 'Attach to a program started with python -m debugpy --listen 5678 app.py', placeholder: 'host:port', value: '127.0.0.1:5678' })
+  const at = await prompt({ title: 'Attach to a program started with python -m debugpy --listen 5678 app.py', placeholder: 'host:port', value: '127.0.0.1:5678' })
   if (!at) return
   const m = /^(?:(.+):)?(\d{1,5})$/.exec(at.trim())
-  if (!m) return api.ui.toast('error', 'Give host:port, such as 127.0.0.1:5678')
+  if (!m) return say('error', 'Give host:port, such as 127.0.0.1:5678')
   await start({ connect: { host: m[1] ?? '127.0.0.1', port: Number(m[2]) } }, at.trim())
 })
 
@@ -296,11 +300,11 @@ export const createRequirements = action('createRequirements', async (from: 'top
     if (r.unknown?.length || r.broken?.length) {
       const said = [r.unknown?.length ? `No package is known for: ${r.unknown.join(', ')}. Add them by hand.` : '', r.broken?.length ? `Not read, they do not parse: ${r.broken.join(', ')}` : ''].filter(Boolean)
       for (const s of said) api.ui.output(s, 'stderr')
-      api.ui.toast('info', 'Some imports are not in the file', said.join('\n'))
+      say('info', 'Some imports are not in the file', said.join('\n'))
     }
     let file = 'requirements.txt'
     if (store.project?.requirements.includes(file)) {
-      const answer = await api.ui.ask?.({
+      const answer = await ask({
         title: 'requirements.txt is there already',
         message: ['Replacing it loses what it says now.'],
         actions: [
@@ -322,9 +326,9 @@ export const createRequirements = action('createRequirements', async (from: 'top
 // installFor installs what an import needs, for the quick fix on it. A name
 // that is not known is asked for: a guess could be a stranger's package.
 export const installFor = action('installFor', async (w: { module: string; package: string }) => {
-  if (store.job) return api.ui.toast('info', `${store.job} is still running`)
-  const name = w.package || (await api.ui.prompt?.({ title: `The package that has ${w.module}`, placeholder: 'Its name on PyPI' }))?.trim()
-  if (name && (await job('install', { names: [name] }))) api.ui.toast('info', `${name} is installed`)
+  if (store.job) return say('info', `${store.job} is still running`)
+  const name = w.package || (await prompt({ title: `The package that has ${w.module}`, placeholder: 'Its name on PyPI' }))?.trim()
+  if (name && (await job('install', { names: [name] }))) say('info', `${name} is installed`)
 })
 
 export const installRequirements = (file: string) => job('installRequirements', { file })
@@ -352,12 +356,12 @@ export const setLevel = action('setLevel', async (level: string) => {
 })
 
 export const browseInterpreter = action('browseInterpreter', async () => {
-  const path = await api.ui.prompt?.({ title: 'Path of a Python, or of an environment’s folder', placeholder: '/path/to/python' })
+  const path = await prompt({ title: 'Path of a Python, or of an environment’s folder', placeholder: '/path/to/python' })
   if (path) await useInterpreter(path.trim())
 })
 
 async function sure(title: string, message: string, label: string) {
-  return (await api.ui.ask?.({ title, message: [message], actions: [{ id: 'yes', label, primary: true }] })) === 'yes'
+  return (await ask({ title, message: [message], actions: [{ id: 'yes', label, primary: true }] })) === 'yes'
 }
 
 export const createEnvironment = action('createEnvironment', async (name: string, python: string, there: boolean) => {
@@ -375,7 +379,7 @@ export const deleteEnvironment = action('deleteEnvironment', async (i: Interpret
 })
 
 export const openProfile = action('openProfile', async () => {
-  const file = await api.ui.prompt?.({ title: 'A py-spy recording made with --format raw', value: `${store.project?.root}/profile.txt` })
+  const file = await prompt({ title: 'A py-spy recording made with --format raw', value: `${store.project?.root}/profile.txt` })
   if (!file) return
   try {
     await setProfile(await call<Profile>('openProfile', { file }))

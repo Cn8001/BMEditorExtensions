@@ -1,11 +1,11 @@
 import { watch } from 'vue'
 import type { Contributions, ExtensionAPI, ProjectAction } from '../bmext/bmeditor'
-import { api, isPython, jobOutput, load, openWindow, output, panel, restartServer, setApi, show, store } from './api'
+import { api, docked, isPython, jobOutput, load, openWindow, output, panel, recallDocked, restartServer, setApi, show, store } from './api'
 import { attachPort, catchUp, collectTests, createRequirements, debug, debugEnded, debugTests, idle, installFor, installRequirements, interpreterItems, interpreterText, labelOf, listen, pickInterpreter, profile, run, runTests, select, selectedName, stop } from './jobs'
 import { languages, refreshAll } from './languages'
 import { profiles } from './profile'
 import PythonPanel from './PythonPanel.vue'
-import { popup, tell } from './remote'
+import { popped, popup, tell } from './remote'
 import { resetTests } from './tests'
 
 // ours says whether the open folder is the extension's: its own kind, or a
@@ -16,6 +16,8 @@ export function ours(): boolean {
   if (kind === 'python') return true
   return (!kind || kind === 'empty') && !!store.project?.python
 }
+
+const tabShown = () => docked() && (ours() || store.wanted)
 
 const ready = () => ours() && idle()
 const python = () => ours() || isPython(api.ui.activeTab())
@@ -68,7 +70,9 @@ export function contributions(): Contributions & { status: Status[] } {
       },
     ],
     languages,
-    panels: [{ id: panel, label: 'Python', component: PythonPanel, busy: () => !!store.running || !!store.job }],
+    // The editor leaves out a panel with no label: one in a window of its
+    // own, and Python's in a project that has none.
+    panels: [{ id: panel, get label() { return tabShown() ? 'Python' : '' }, component: PythonPanel, busy: () => !!store.running || !!store.job }],
     project: {
       when: ours,
       label: 'Python',
@@ -110,6 +114,7 @@ export function contributions(): Contributions & { status: Status[] } {
     formatOnSave: (tab) => formatOnSave && isPython(tab),
     reset() {
       store.project = null
+      store.wanted = false
       output.clear()
       jobOutput.clear()
       profiles.current = null
@@ -135,6 +140,7 @@ export default function activate(editor: ExtensionAPI) {
     watch(() => [editor.ide.folder, editor.ide.settingsOpen], () => void load(), { immediate: true })
     return
   }
+  recallDocked()
   editor.register(contributions())
   void readSettings()
   editor.lsp?.on('python', 'bmeditor/pythonToolsInstalled', () => void load())
@@ -156,4 +162,20 @@ export default function activate(editor: ExtensionAPI) {
     },
   )
   watch(() => profiles.current, refreshAll)
+  // A tab that goes leaves the bottom panel on another.
+  const bottom = editor.ide as { panel?: { tab: string } }
+  watch(
+    () => !tabShown() && bottom.panel?.tab === panel,
+    (gone) => {
+      if (gone) bottom.panel!.tab = 'problems'
+    },
+    { immediate: true },
+  )
+  // Another project, with no Python in it, was opened.
+  watch(
+    () => !!store.project && !ours() && !store.wanted,
+    (gone) => {
+      if (gone && popped()) void editor.ui.closePopup?.(popup)
+    },
+  )
 }

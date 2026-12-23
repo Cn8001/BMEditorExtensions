@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { api, dock, openWindow, store } from './api'
+import { store } from './api'
 import { attachPort, idle, profile, setLevel } from './jobs'
 
 // What most programs never need, each with a line that says what it is
@@ -20,11 +20,6 @@ const rows = computed<Row[]>(() => [
   { icon: 'graph', label: 'Find memory use', text: 'Runs the program and shows the lines that hold the most', run: () => profile('mem'), runs: true },
   { icon: 'server-process', label: 'Programs already running', text: 'Measure or debug one, or open a saved profile', run: () => (store.view = 'profile') },
   { icon: 'plug', label: 'Connect to a debugger', text: 'A program that waits with debugpy, at host:port', run: attachPort, runs: true },
-  ...(api.ui.inPopup
-    ? [{ icon: 'layout-panel', label: 'Back to the editor', text: 'Close this window and show the panel at the bottom', run: dock }]
-    : api.ui.openPopup
-      ? [{ icon: 'link-external', label: 'Open in a window', text: 'Move this panel out, to another screen for example', run: openWindow }]
-      : []),
 ])
 </script>
 

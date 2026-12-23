@@ -1,9 +1,9 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
-import { Log, places, store, type Project } from './api'
+import { nextTick, ref } from 'vue'
+import { Log, openWindow, places, store, type Project } from './api'
 import activate, { ours } from './index'
-import { idle, interpreterItems, interpreterText, job, pickInterpreter, run } from './jobs'
+import { deleteEnvironment, idle, interpreterItems, interpreterText, job, pickInterpreter, run } from './jobs'
 import { functions, hotLines, layout, type Profile } from './profile'
 import PythonPanel from './PythonPanel.vue'
 import { fake, tab, type Fake } from './test/fake'
@@ -31,13 +31,16 @@ const settle = async () => {
   await nextTick()
 }
 
-async function start(kind = 'python', p = project()): Promise<Fake> {
+async function start(kind = 'python', p = project(), prepare?: (f: Fake) => void): Promise<Fake> {
   const f = fake(kind, [tab('/w/app.py', 'python')])
   f.answers.project = () => p
   f.answers.packages = () => [{ name: 'idna', version: '3.6', summary: 'IDNA', requires: [], top: true }]
   f.answers.interpreters = () => ({ found: [p.interpreter], download: ['3.13'] })
   store.running = store.job = store.jobError = ''
-  store.debugging = false
+  store.debugging = store.wanted = store.docked = false
+  store.question = store.notice = null
+  localStorage.clear()
+  prepare?.(f)
   activate(f.api)
   await settle()
   return f
@@ -170,24 +173,73 @@ describe('the status bar', () => {
 })
 
 describe('the panel in a window of its own', () => {
-  it('shows its views in the window while it is open', async () => {
-    const f = await start()
-    let open = true
-    f.api.ui.popupOpen = () => open
-    f.api.ui.openPopup = async () => {}
-    f.api.ui.closePopup = async () => void (open = false)
+  function windowed(f: Fake) {
+    const open = ref(false)
+    f.api.ui.popupOpen = () => open.value
+    f.api.ui.openPopup = async () => void (open.value = true)
+    f.api.ui.closePopup = async () => void (open.value = false)
     const shown: string[] = []
     f.api.ui.showPanel = (id) => void shown.push(id)
-    f.answers.run = () => null
+    f.answers.run = f.answers['ui.tell'] = f.answers['ui.did'] = () => null
+    return { open, shown, label: () => f.registered[0].panels![0].label }
+  }
+
+  it('opens there by default, with no tab at the bottom, until it is docked', async () => {
+    let w!: ReturnType<typeof windowed>
+    const f = await start('python', project(), (f) => (w = windowed(f)))
+    expect(w.label()).toBe('')
     await run()
-    expect(shown).toEqual([])
-    expect(called(f, 'ui.tell')).toContainEqual({ view: 'run' })
-    const w = mount(PythonPanel)
-    expect(w.text()).toContain('window of its own')
-    await w.findAll('button').find((b) => b.text() === 'Back to the panel')!.trigger('click')
     await settle()
-    expect(shown).toEqual(['python'])
-    w.unmount()
+    expect([w.open.value, w.shown]).toEqual([true, []])
+    f.notify('py/do', { id: '1', name: 'dock', args: ['packages'] })
+    await vi.waitFor(() => expect(w.shown).toEqual(['python']))
+    expect([w.open.value, w.label(), store.view]).toEqual([false, 'Python', 'packages'])
+    await openWindow()
+    await settle()
+    expect([w.open.value, w.label()]).toEqual([true, ''])
+  })
+
+  it('has no tab in a project without Python, docked or not', async () => {
+    const f = await start('cpp')
+    expect(f.registered[0].panels![0].label).toBe('')
+    f.answers.run = () => null
+    await run({ file: '/w/tool.py' })
+    expect(f.registered[0].panels![0].label).toBe('Python')
+    f.registered[0].reset!()
+    expect(f.registered[0].panels![0].label).toBe('')
+  })
+
+  it('leaves the bottom panel on another tab when its own goes', async () => {
+    const f = await start('python', project(), (f) => {
+      windowed(f)
+      localStorage.setItem('bmeditor-python.docked', '1')
+      ;(f.api.ide as any).panel = { tab: 'python' }
+    })
+    const ide = f.api.ide as any
+    await settle()
+    expect(ide.panel.tab).toBe('python')
+    store.docked = false
+    await settle()
+    expect(ide.panel.tab).toBe('problems')
+  })
+
+  it('asks in the window while it is open, and takes closing it for no', async () => {
+    let w!: ReturnType<typeof windowed>
+    const f = await start('python', project(), (f) => (w = windowed(f)))
+    w.open.value = true
+    f.answers.deleteEnvironment = () => null
+    const i = project().interpreter!
+    let done = deleteEnvironment(i)
+    await settle()
+    expect(called(f, 'ui.tell')).toContainEqual({ question: expect.objectContaining({ title: 'Delete .venv?' }) })
+    f.notify('py/do', { id: '2', name: 'answer', args: ['yes'] })
+    await done
+    expect(called(f, 'deleteEnvironment')).toHaveLength(1)
+    done = deleteEnvironment(i)
+    await settle()
+    w.open.value = false
+    await done
+    expect(called(f, 'deleteEnvironment')).toHaveLength(1)
   })
 
   it('does in the main window what the window asks, and answers', async () => {
@@ -205,7 +257,7 @@ describe('the panel in a window of its own', () => {
     const main = fake('python')
     main.api.ui.inPopup = true
     main.answers.project = () => project()
-    main.answers['ui.do'] = (a: any) => void queueMicrotask(() => main.notify('py/did', { id: a.id, result: a.name === 'snapshot' ? { view: 'run', running: 'run', title: 'Web', job: '', jobError: '', debugging: true, output: [{ id: 4, stream: 'stdout', text: 'before' }], jobOutput: [], tests: [], broken: [], collected: false, profile: null } : null }))
+    main.answers['ui.do'] = (a: any) => void queueMicrotask(() => main.notify('py/did', { id: a.id, result: a.name === 'snapshot' ? { view: 'run', running: 'run', title: 'Web', job: '', jobError: '', debugging: true, output: [{ id: 4, stream: 'stdout', text: 'before' }], jobOutput: [], tests: [], broken: [], collected: false, profile: null, question: { title: 'Install pytest?', message: [], actions: [{ id: 'install', label: 'Install pytest' }] } } : null }))
     activate(main.api)
     await vi.waitFor(() => expect(store.debugging).toBe(true))
     expect(idle()).toBe(false)
@@ -214,9 +266,11 @@ describe('the panel in a window of its own', () => {
     await settle()
     expect(w.text()).toContain('before')
     expect(w.text()).toContain('after')
+    await w.findAll('button').find((b) => b.text() === 'Install pytest')!.trigger('click')
+    expect(called(main, 'ui.do').at(-1)).toMatchObject({ name: 'answer', args: ['install'] })
     await run()
     expect(called(main, 'run')).toEqual([])
-    expect(called(main, 'ui.do').map((a: any) => a.name)).toEqual(['snapshot', 'run'])
+    expect(called(main, 'ui.do').map((a: any) => a.name)).toEqual(['snapshot', 'answer', 'run'])
     w.unmount()
   })
 })

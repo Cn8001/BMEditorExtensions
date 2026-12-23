@@ -21,7 +21,9 @@
   py-spy for a program that already runs.
 - The Python in use at the right of the status bar: a click changes it (needs
   a BMEditor after 0.2.1).
-- The panel can be a window of its own.
+- The panel opens in a window of its own, or docked at the bottom, where its
+  tab is there only for projects with Python.
+- uv.lock has the Python icon and TOML colours.
 - Warnings do not ask for types by default, also in a project with a
   [tool.pyright] of its own; the level can be picked for each project.
 - Three tabs for every day, Run, Packages and Tests, and the rest under More.

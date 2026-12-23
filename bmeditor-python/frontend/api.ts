@@ -1,6 +1,6 @@
 import { reactive, shallowReactive } from 'vue'
 import type { ExtensionAPI, Tab } from '../bmext/bmeditor'
-import { action, popped, popup, tell } from './remote'
+import { action, notice, popped, popup, say, tell, type Notice, type Question } from './remote'
 
 // What the backend answers (cmd/python-host), and what the views share.
 
@@ -66,28 +66,62 @@ export const store = reactive({
   job: '', // a job on the environment
   jobError: '',
   debugging: false, // the main window's debugger, as its popup knows it
+  docked: false, // in the bottom panel rather than a window of its own
+  wanted: false, // something of Python's was shown, in a project of another kind
+  question: null as Question | null,
+  notice: null as Notice | null,
   environment: 0, // rises when the packages may have changed
 })
 
 export const panel = 'python'
 
-// show brings a view up: in the panel's own window while it is open.
+// show brings a view up, in the panel's own window or where it is docked.
 export function show(view: View) {
   store.view = view
-  if (popped()) {
-    tell({ view })
+  if (api.ui.inPopup) return
+  store.wanted = true
+  if (docked()) {
+    api.ui.showPanel(panel)
     return
   }
-  if (!api.ui.inPopup) api.ui.showPanel(panel)
+  tell({ view })
+  api.ui.openPopup!(popup).catch(() => {
+    store.docked = true // this once: no window could be opened
+    api.ui.showPanel(panel)
+  })
 }
 
-// openWindow moves the panel to a window of its own; dock moves it back.
+// docked says whether the panel is a tab at the bottom: when the user put it
+// there, or the editor has no popups. Else that tab is not there at all.
+export const docked = () => store.docked || !api.ui.openPopup
+
+const dockedKey = 'bmeditor-python.docked'
+
+export function recallDocked() {
+  try {
+    store.docked = localStorage.getItem(dockedKey) === '1'
+  } catch {
+    // no storage: the window
+  }
+}
+
+function setDocked(on: boolean) {
+  store.docked = on
+  try {
+    localStorage.setItem(dockedKey, on ? '1' : '')
+  } catch {
+    // for this session, then
+  }
+}
+
 export const openWindow = action('openWindow', async () => {
-  await api.ui.openPopup?.(popup)
+  setDocked(false)
+  show(store.view)
 })
-export const dock = action('dock', async () => {
-  await api.ui.closePopup?.(popup)
-  api.ui.showPanel(panel)
+export const dock = action('dock', async (view: View) => {
+  setDocked(true)
+  if (popped()) await api.ui.closePopup?.(popup)
+  show(view)
 })
 
 export function call<T = unknown>(method: string, params?: unknown): Promise<T> {
@@ -97,6 +131,7 @@ export function call<T = unknown>(method: string, params?: unknown): Promise<T> 
 export function fail(title: string, err: unknown) {
   const failure = api.ui.failureOf(err)
   api.ui.output(`${title}: ${failure.message}`, 'stderr')
+  notice({ bad: true, title, text: failure.message })
   api.ui.toastFailure(title, failure)
 }
 
@@ -145,10 +180,10 @@ export async function load(): Promise<void> {
     if (api.ui.inPopup) return // the main window says the rest
     if (p.setup && !told.has(p.root)) {
       told.add(p.root)
-      api.ui.toast('info', 'This project’s packages are not installed yet', 'Python panel: Set up')
+      say('info', 'This project’s packages are not installed yet', 'Python panel: Set up')
     } else if (p.python && p.missing.length && p.interpreter?.local && !told.has(p.root)) {
       told.add(p.root)
-      api.ui.toast('info', `${p.missing.length} of the project's requirements ${p.missing.length === 1 ? 'is' : 'are'} not installed`, 'Python panel, Packages: Install them')
+      say('info', `${p.missing.length} of the project's requirements ${p.missing.length === 1 ? 'is' : 'are'} not installed`, 'Python panel, Packages: Install them')
     }
   } catch (err) {
     if (mine !== loads) return

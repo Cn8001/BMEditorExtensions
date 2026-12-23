@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { dock, openWindow, store, type View } from './api'
+import { computed, ref, watch } from 'vue'
+import { api, dock, openWindow, store, type View } from './api'
 import { job, stop } from './jobs'
-import { popped } from './remote'
+import { answer } from './remote'
 import { outcomeOf, tests } from './tests'
 import ConfigurationsTab from './ConfigurationsTab.vue'
 import EnvironmentsTab from './EnvironmentsTab.vue'
@@ -23,6 +23,9 @@ const tabs: { id: View; label: string; icon: string }[] = [
 const views: Record<View, object> = { run: RunTab, packages: PackagesTab, tests: TestsTab, more: MoreTab, configurations: ConfigurationsTab, environments: EnvironmentsTab, profile: ProfileTab }
 const under: Partial<Record<View, string>> = { configurations: 'Run options', environments: 'Python versions', profile: 'Speed and memory' }
 const tab = computed(() => (under[store.view] ? 'more' : store.view))
+const text = ref('')
+watch(() => store.question, (q) => (text.value = q?.input?.value ?? ''), { immediate: true })
+const reply = (id: string) => answer(store.question?.input ? text.value : id)
 const failed = computed(() => outcomeOf([...tests.all.values()]) === 'failed')
 function setUp() {
   store.view = 'packages'
@@ -42,17 +45,28 @@ const python = computed(() => store.project?.interpreter)
       <span v-if="store.running || store.job" class="busy"><i class="codicon codicon-loading codicon-modifier-spin" />{{ store.job || store.title }}</span>
       <button v-if="store.running || store.job" title="Stop" @click="stop()"><i class="codicon codicon-debug-stop bad" />Stop</button>
       <button v-if="python" class="python" :title="`${python.path}\nClick to use another`" @click="store.view = 'environments'">Python {{ python.version }}<span v-if="python.local" class="dim">{{ python.prefix.split(/[\\/]/).pop() }}</span></button>
+      <button v-if="api.ui.inPopup" title="Put it in the editor's bottom panel" @click="dock(store.view)"><i class="codicon codicon-layout-panel" /></button>
+      <button v-else-if="api.ui.openPopup" title="Open in a window of its own" @click="openWindow()"><i class="codicon codicon-link-external" /></button>
     </nav>
-    <p v-if="popped()" class="empty">
-      Python is open in a window of its own. <button @click="openWindow()">Show it</button><button @click="dock()">Back to the panel</button>
-    </p>
-    <p v-else-if="!store.project" class="empty">Open a folder with Python files.</p>
-    <div v-if="store.project?.setup && !store.job && !popped()" class="notice">
+    <form v-if="store.question && api.ui.inPopup" class="notice" @submit.prevent="reply(store.question.actions[0].id)" @keydown.esc="answer(null)">
+      <i class="codicon codicon-question" />
+      <span class="grow"><b>{{ store.question.title }}</b> {{ store.question.message.join(' ') }}</span>
+      <input v-if="store.question.input" v-model="text" autofocus :aria-label="store.question.title" :placeholder="store.question.input.placeholder" spellcheck="false" size="32" />
+      <button v-for="a in store.question.actions" :key="a.id" type="button" :class="{ primary: a.primary }" @click="reply(a.id)">{{ a.label }}</button>
+      <button type="button" @click="answer(null)">Cancel</button>
+    </form>
+    <div v-if="store.notice && api.ui.inPopup" class="notice" role="status">
+      <i class="codicon" :class="store.notice.bad ? 'codicon-error bad' : 'codicon-info'" />
+      <span class="grow"><b>{{ store.notice.title }}</b> {{ store.notice.text }}</span>
+      <button title="Close" @click="store.notice = null"><i class="codicon codicon-close" /></button>
+    </div>
+    <p v-if="!store.project" class="empty">Open a folder with Python files.</p>
+    <div v-if="store.project?.setup && !store.job" class="notice">
       <i class="codicon codicon-warning warn" />
       <span class="grow">This project’s packages are not installed yet.</span>
       <button class="primary" title="uv sync: creates .venv and installs what uv.lock lists" @click="setUp">Set up</button>
     </div>
-    <component :is="views[store.view]" v-if="store.project && !popped()" class="view" />
+    <component :is="views[store.view]" v-if="store.project" class="view" />
   </div>
 </template>
 
